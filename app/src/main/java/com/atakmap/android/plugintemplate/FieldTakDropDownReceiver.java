@@ -98,6 +98,7 @@ public class FieldTakDropDownReceiver extends DropDownReceiver implements OnStat
     private final Map<String, View> checkmarks = new LinkedHashMap<>();
     private final Map<String, String> templateIconUris = new LinkedHashMap<>();
     private String projectIconsetUid = null;
+    private byte[] currentZipBytes = null;
     private final Map<String, byte[]> iconsetPngBytes = new LinkedHashMap<>();  // filename → PNG
     private final Map<String, String> templateFilenames = new LinkedHashMap<>(); // templateId → filename
     private QuickCaptureProject.Template pendingTemplate;
@@ -319,6 +320,21 @@ public class FieldTakDropDownReceiver extends DropDownReceiver implements OnStat
             }
             projectArea.addView(section);
         }
+
+        Button reimportBtn = new Button(pluginContext);
+        reimportBtn.setText("↻  Reimport Iconset");
+        reimportBtn.setAllCaps(false);
+        reimportBtn.setTextSize(12);
+        reimportBtn.setTextColor(Color.parseColor("#B8BDC2"));
+        reimportBtn.setBackground(null);
+        LinearLayout.LayoutParams reimportLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        reimportLp.gravity = Gravity.CENTER_HORIZONTAL;
+        reimportLp.setMargins(0, dp(4), 0, dp(4));
+        reimportBtn.setLayoutParams(reimportLp);
+        reimportBtn.setOnClickListener(v -> reimportIconset());
+        projectArea.addView(reimportBtn);
+
         loadAllIcons(buttonMap);
     }
 
@@ -442,7 +458,13 @@ public class FieldTakDropDownReceiver extends DropDownReceiver implements OnStat
                     btn.setCompoundDrawablePadding(dp(5));
                 }
                 if (zipBytes != null) {
-                    promptIconsetImport(proj.title, uid, zipBytes);
+                    currentZipBytes = zipBytes;
+                    File existingZip = new File(
+                            android.os.Environment.getExternalStorageDirectory(),
+                            "atak/iconsets/QC-" + uid + ".zip");
+                    if (!existingZip.exists()) {
+                        promptIconsetImport(proj.title, uid, zipBytes);
+                    }
                 }
             });
         });
@@ -504,6 +526,34 @@ public class FieldTakDropDownReceiver extends DropDownReceiver implements OnStat
                 }))
                 .setNegativeButton("Skip", null)
                 .show();
+    }
+
+    private void reimportIconset() {
+        if (currentZipBytes == null || projectIconsetUid == null) {
+            toast("Icons not ready yet — wait for the project to finish loading");
+            return;
+        }
+        final byte[] bytes = currentZipBytes;
+        final String uid = projectIconsetUid;
+        final String name = project != null ? project.title : "QuickCapture";
+        iconWorker.execute(() -> {
+            try {
+                File dir = new File(
+                        android.os.Environment.getExternalStorageDirectory(), "atak/iconsets");
+                //noinspection ResultOfMethodCallIgnored
+                dir.mkdirs();
+                File zipFile = new File(dir, "QC-" + uid + ".zip");
+                try (FileOutputStream fos = new FileOutputStream(zipFile)) { fos.write(bytes); }
+                ImportUserIconSetSort importer =
+                        new ImportUserIconSetSort(getMapView().getContext(), false);
+                importer.beginImport(zipFile);
+                AtakBroadcast.getInstance().sendBroadcast(
+                        new android.content.Intent("com.atakmap.app.REFRESH_ICONSET"));
+                getMapView().post(() -> toast("Iconset \"" + name + "\" reimported"));
+            } catch (Exception e) {
+                getMapView().post(() -> toast("Reimport failed"));
+            }
+        });
     }
 
     private void applyTemplateIcon(Marker m, QuickCaptureProject.Template template) {
@@ -831,6 +881,7 @@ public class FieldTakDropDownReceiver extends DropDownReceiver implements OnStat
         checkmarks.clear();
         templateIconUris.clear();
         projectIconsetUid = null;
+        currentZipBytes = null;
         iconsetPngBytes.clear();
         templateFilenames.clear();
     }
