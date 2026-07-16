@@ -1,0 +1,85 @@
+////////////////////////////////////////////////////////////////////////////////
+//
+// This module targets ATAK 5.7.0. Its Java/resource source is NOT under this
+// directory — it's shared with ATAK5.6/ at ../app/src, so there is exactly one
+// copy of the plugin's code to keep up to date.
+//
+// SDK path for this module comes from ATAK5.7/gradle.properties (sdkPath),
+// not the repo-root local.properties, so it stays independent of ATAK5.6/.
+//
+// The rest of the android{}/dependencies{} config lives in
+// ../gradle/plugin-android.gradle — edit that, not this file, for anything
+// that isn't specific to the 5.7 SDK.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+buildscript {
+
+    ext.PLUGIN_VERSION = "1.5.2"
+    ext.ATAK_VERSION = '5.7.0'
+
+    def takdevVersion = '3.+'
+
+    def getValueFromPropertiesFile = { propFile, key ->
+        if(!propFile.isFile() || !propFile.canRead())
+            return null
+        def prop = new Properties()
+        def reader = propFile.newReader()
+        try {
+            prop.load(reader)
+        } finally {
+            reader.close()
+        }
+        return prop.get(key)
+    }
+
+    def getProperty = { name, defValue ->
+        def prop = project.properties[name] ?:
+                getValueFromPropertiesFile(project.rootProject.file('local.properties'), name)
+        return (null == prop) ? defValue : prop
+    }
+
+    def urlKey = 'takrepo.url'
+
+    ext.isDevKitEnabled = { ->
+        return getProperty(urlKey, null) != null
+    }
+
+    ext.takrepoUrl = getProperty(urlKey, 'https://localhost/')
+    ext.takrepoUser = getProperty('takrepo.user', 'invalid')
+    ext.takrepoPassword = getProperty('takrepo.password', 'invalid')
+    ext.takdevPlugin = getProperty('takdev.plugin', "${rootDir}/../../atak-gradle-takdev.jar")
+
+    repositories {
+        google()
+        mavenCentral()
+        mavenLocal()
+        maven {
+            url "https://jitpack.io"
+        }
+        maven {
+            url = takrepoUrl
+            credentials {
+                username = takrepoUser
+                password = takrepoPassword
+            }
+        }
+    }
+    dependencies {
+        if (isDevKitEnabled()) {
+            classpath "com.atakmap.gradle:atak-gradle-takdev:${takdevVersion}"
+        } else {
+            classpath files(takdevPlugin)
+        }
+    }
+}
+
+plugins {
+    id("com.android.application")
+}
+apply {
+    plugin("atak-takdev-plugin")
+    from("../gradle/typst.gradle")
+}
+
+apply from: '../gradle/plugin-android.gradle'

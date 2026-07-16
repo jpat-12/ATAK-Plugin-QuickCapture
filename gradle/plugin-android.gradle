@@ -1,79 +1,18 @@
 ////////////////////////////////////////////////////////////////////////////////
 //
-// PLUGIN_VERSION is the common version name when describing the plugin.
-// ATAK_VERSION   is for the version of ATAK this plugin should be compatible
-//                with some examples include 3.11.0, 3.11.0.civ 3.11.1.fvey
+// Shared android{} / dependencies{} config for every ATAK-SDK-version module.
+// Applied via `apply from: '../gradle/plugin-android.gradle'` at the end of each
+// module's build.gradle, after ext.PLUGIN_VERSION and ext.ATAK_VERSION are set.
+//
+// All Java/Kotlin source, resources, and assets live in one place — app/src —
+// shared by every SDK-version module so there is exactly one copy to keep
+// up to date. Each module only supplies its own ATAK SDK jar (module/libs/main.jar,
+// dropped there by the takdev plugin per that module's local sdkPath).
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-buildscript {
-
-    ext.PLUGIN_VERSION = "1.5.0"
-    ext.ATAK_VERSION = '5.6.0'
-
-    def takdevVersion = '3.+'
-
-    def getValueFromPropertiesFile = { propFile, key ->
-        if(!propFile.isFile() || !propFile.canRead())
-            return null
-        def prop = new Properties()
-        def reader = propFile.newReader()
-        try {
-            prop.load(reader)
-        } finally {
-            reader.close()
-        }
-        return prop.get(key)
-    }
-
-    def getProperty = { name, defValue ->
-        def prop = project.properties[name] ?:
-                getValueFromPropertiesFile(project.rootProject.file('local.properties'), name)
-        return (null == prop) ? defValue : prop
-    }
-
-    def urlKey = 'takrepo.url'
-
-    ext.isDevKitEnabled = { ->
-        return getProperty(urlKey, null) != null
-    }
-
-    ext.takrepoUrl = getProperty(urlKey, 'https://localhost/')
-    ext.takrepoUser = getProperty('takrepo.user', 'invalid')
-    ext.takrepoPassword = getProperty('takrepo.password', 'invalid')
-    ext.takdevPlugin = getProperty('takdev.plugin', "${rootDir}/../../atak-gradle-takdev.jar")
-
-    repositories {
-        google()
-        mavenCentral()
-        mavenLocal()
-        maven {
-            url "https://jitpack.io"
-        }
-        maven {
-            url = takrepoUrl
-            credentials {
-                username = takrepoUser
-                password = takrepoPassword
-            }
-        }
-    }
-    dependencies {
-        if (isDevKitEnabled()) {
-            classpath "com.atakmap.gradle:atak-gradle-takdev:${takdevVersion}"
-        } else {
-            classpath files(takdevPlugin)
-        }
-    }
-}
-
-plugins {
-    id("com.android.application")
-}
-apply {
-    plugin("atak-takdev-plugin")
-    from("../gradle/typst.gradle")
-}
+// Directory holding the shared source tree, relative to the repo root.
+def sharedSrc = "${rootDir}/app/src"
 
 allprojects {
     repositories {
@@ -87,13 +26,11 @@ allprojects {
     }
 }
 
- 
-// The supportedFlavors list is an example configuration.  FMS variants can be added and defined via an 
+// The supportedFlavors list is an example configuration.  FMS variants can be added and defined via an
 // ISO tricode (xyz is an example and not a real country code).   The ISO tricode can be found here
 // Please see the A-3 in https://en.wikipedia.org/wiki/List_of_ISO_3166_country_codes
 
-
-def supportedFlavors = 
+def supportedFlavors =
 [
     [ name : 'civ', default: true ],
     [ name : 'mil' /** example: true **/],
@@ -114,11 +51,7 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 
-    //kotlinOptions {
-    //    jvmTarget = JavaVersion.VERSION_17
-    //}
-
-    // this is required and should not be removed otherwise the TAK 
+    // this is required and should not be removed otherwise the TAK
     // inner signing check will fail and the plugin will not load
     bundle {
         storeArchive {
@@ -126,14 +59,13 @@ android {
         }
     }
 
-    // this is required and should not be removed otherwise the 
+    // this is required and should not be removed otherwise the
     // plugin will not be able to use native libraries
     packagingOptions {
         jniLibs {
             useLegacyPackaging = true
         }
     }
-
 
     signingConfigs {
         debug {
@@ -157,7 +89,7 @@ android {
         }
         release {
             minifyEnabled true
-            proguardFiles 'proguard-gradle.txt', 'proguard-gradle-repackage.txt'
+            proguardFiles "${rootDir}/app/proguard-gradle.txt", 'proguard-gradle-repackage.txt'
             signingConfig signingConfigs.release
             matchingFallbacks = ['odk']
         }
@@ -205,17 +137,23 @@ android {
 
     sourceSets {
         main {
+            java.srcDirs = ["${sharedSrc}/main/java"]
+            res.srcDirs = ["${sharedSrc}/main/res"]
+            assets.srcDirs = ["${sharedSrc}/main/assets"]
+            manifest.srcFile "${sharedSrc}/main/AndroidManifest.xml"
 
-            // It is strongly encouraged that plugin developers do not modify the archiveBaseName, version code logic and version 
-            // name logic to provide for consistency within the community.   
+            // It is strongly encouraged that plugin developers do not modify the archiveBaseName, version code logic and version
+            // name logic to provide for consistency within the community.
             setProperty("archivesBaseName", "ATAK-Plugin-" + rootProject.name + "-" + PLUGIN_VERSION + "-" + getVersionName() + "-" + ATAK_VERSION)
             defaultConfig.versionCode = getVersionCode()
             defaultConfig.versionName = PLUGIN_VERSION + " (" + getVersionName() + ") - [" + ATAK_VERSION + "]"
         }
 
-        gov.java.srcDirs 'src/gov/java'
-        gov.assets.srcDir 'src/gov/assets'
-        gov.res.srcDir 'src/gov/res'
+        gov.java.srcDirs = ["${sharedSrc}/gov/java"]
+        gov.assets.srcDirs = ["${sharedSrc}/gov/assets"]
+        gov.res.srcDirs = ["${sharedSrc}/gov/res"]
+
+        test.java.srcDirs = ["${sharedSrc}/test/java"]
 
         // Move the build types to build-types/<type>
         // For instance, build-types/debug/java, build-types/debug/AndroidManifest.xml, ...
@@ -223,8 +161,8 @@ android {
         // conflict with src/ being used by the main source set.
         // Adding new build types or product flavors should be accompanied
         // by a similar customization.
-        debug.setRoot('build-types/debug')
-        release.setRoot('build-types/release')
+        debug.setRoot("${sharedSrc}/../build-types/debug")
+        release.setRoot("${sharedSrc}/../build-types/release")
 
     }
 
@@ -237,7 +175,7 @@ android {
             ndk {
                 abiFilters "armeabi-v7a", "arm64-v8a"
             }
-        } else { 
+        } else {
             ndk {
                 abiFilters "armeabi-v7a", "arm64-v8a", "x86"
             }
@@ -261,7 +199,7 @@ afterEvaluate {
 
     project.file('proguard-gradle-repackage.txt').text = "-repackageclasses atakplugin.${rootProject.getName()}"
 
-    try { 
+    try {
         tasks.named("compile" + getCommandFlavor() + "ReleaseKotlin") {
             println "modifying " + getCommandFlavor().toLowerCase() + " kotlin compile options to include: -Xsam-conversions=class"
             kotlinOptions {
@@ -295,6 +233,8 @@ def getCommandFlavor() {
 
 dependencies {
     // main.jar is the ATAK SDK — compileOnly because ATAK provides it at runtime
+    // Dropped into this module's own libs/ dir by the takdev plugin, based on
+    // this module's own sdkPath (see ATAK5.x/gradle.properties).
     compileOnly fileTree(dir: 'libs', include: ['main.jar'])
     implementation fileTree(dir: 'libs', include: '*.jar', excludes: ['main.jar'])
     // ZXing — QR code scanning (camera2 + ZXing core, no external Activity needed)
@@ -310,7 +250,7 @@ configurations.all {
             details.useVersion "1.17.0"
         }
         if (details.requested.group == 'androidx.lifecycle') {
-            details.useVersion "2.9.4" 
+            details.useVersion "2.9.4"
         }
         if (details.requested.group == 'androidx.fragment') {
             details.useVersion "1.8.9"
@@ -320,10 +260,13 @@ configurations.all {
         }
         if (details.requested.group == 'com.squareup.okio') {
             details.useVersion "3.2.0"
-        } 
-    }   
-}           
-        
+        }
+        if (requested.group == 'org.jetbrains.kotlinx' && requested.name == 'kotlinx-serialization-core') {
+            details.useVersion "1.7.3"
+        }
+    }
+}
+
 configurations.implementation {
        exclude group: 'androidx.core', module: 'core-ktx'
        exclude group: 'androidx.core', module: 'core'
@@ -331,6 +274,6 @@ configurations.implementation {
        exclude group: 'androidx.lifecycle', module: 'lifecycle'
        exclude group: 'androidx.lifecycle', module: 'lifecycle-process'
        exclude group: 'com.squareup.okhttp3', module: 'okhttp'
-       exclude group: 'com.squareup.okio', module: 'okio' 
-}       
-
+       exclude group: 'com.squareup.okio', module: 'okio'
+       exclude group: 'org.jetbrains.kotlinx', module: 'kotlinx-serialization-core'
+}

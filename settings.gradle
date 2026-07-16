@@ -16,4 +16,9 @@ dependencyResolutionManagement {
 
 rootProject.name = 'QuickCapture'
 
-include ':app'
+// app/ holds the shared source tree only (app/src) — it is no longer a
+// buildable module itself. ATAK5.6 and ATAK5.7 both build from app/src
+// against their own SDK version; see ATAK5.x/gradle.properties for the
+// per-module SDK path.
+include ':ATAK5.6'
+include ':ATAK5.7'

@@ -1,0 +1,21 @@
+#
+# Copy this file to ATAK5.6/gradle.properties and fill in the paths for your
+# machine. gradle.properties here is gitignored — never commit it (same
+# reasoning as the repo-root local.properties).
+#
+# Per-module SDK/signing config for the ATAK5.6 module. NOT shared with
+# ATAK5.7 — this is what keeps the two SDK targets independent while
+# ../app/src stays a single shared source tree.
+#
+sdkPath=C\:\\path\\to\\ATAK-CIV-5.6.0-SDK
+takdev.plugin=C\:\\path\\to\\ATAK-CIV-5.6.0-SDK\\atak-gradle-takdev.jar
+
+takDebugKeyAlias=wintec_mapping
+takDebugKeyFile=C\:\\path\\to\\your\\android_keystore
+takDebugKeyFilePassword=tnttnt
+takDebugKeyPassword=tnttnt
+
+takReleaseKeyAlias=wintec_mapping
+takReleaseKeyFile=C\:\\path\\to\\your\\android_keystore
+takReleaseKeyFilePassword=tnttnt
+takReleaseKeyPassword=tnttnt

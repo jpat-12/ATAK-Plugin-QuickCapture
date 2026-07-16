@@ -10,6 +10,11 @@ dist/
 local.properties
 *.local.properties
 
+# Per-module SDK path/signing config — machine-specific, like local.properties.
+# Copy ATAK5.x/gradle.properties.example to ATAK5.x/gradle.properties and fill in.
+ATAK5.6/gradle.properties
+ATAK5.7/gradle.properties
+
 # Android Studio / IntelliJ IDEA
 .idea/
 *.iml
