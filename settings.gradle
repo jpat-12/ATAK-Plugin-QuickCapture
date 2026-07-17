@@ -1,0 +1,28 @@
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.PREFER_PROJECT)
+    repositories {
+        google()
+        mavenCentral()
+        maven { url "https://jitpack.io" }
+    }
+}
+
+rootProject.name = 'QuickCapture'
+
+// ATAK5.6 and ATAK5.7 are independent, standalone Gradle projects — each has
+// its own settings.gradle/gradlew and can be opened directly in Android Studio
+// (open the ATAK5.x/ folder itself, not this repo root). Neither shares source
+// or build scripts with the other.
+//
+// This root-level build exists ONLY as a CI aggregator (the CAP/ILWG shared
+// build pipeline invokes ./gradlew from the repo root for Fortify/dependency
+// scanning). It is not used for local development.
+include ':ATAK5.6'
+include ':ATAK5.7'

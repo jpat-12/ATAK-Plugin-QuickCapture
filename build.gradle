@@ -1,0 +1,8 @@
+// Root aggregator build — exists only so CI (Fortify/dependency-check pipeline)
+// has a ./gradlew to invoke from the repo root. ATAK5.6 and ATAK5.7 each
+// declare their own AGP plugin version and build independently; nothing here
+// is required for local development — open ATAK5.x/ directly instead.
+
+task clean(type: Delete) {
+    delete rootProject.buildDir
+}
