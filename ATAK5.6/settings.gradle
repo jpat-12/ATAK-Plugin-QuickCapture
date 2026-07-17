@@ -1,0 +1,26 @@
+////////////////////////////////////////////////////////////////////////////////
+//
+// Standalone settings for the ATAK 5.6.0 project.
+//
+// This folder is a self-contained Gradle project — open ATAK5.6/ directly in
+// Android Studio (NOT the repo root). It shares no build with ATAK5.7/.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.PREFER_PROJECT)
+    repositories {
+        google()
+        mavenCentral()
+        maven { url "https://jitpack.io" }
+    }
+}
+
+rootProject.name = 'QuickCapture'

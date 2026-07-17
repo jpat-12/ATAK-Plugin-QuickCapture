@@ -3,9 +3,9 @@
 # machine. gradle.properties here is gitignored — never commit it (same
 # reasoning as the repo-root local.properties).
 #
-# Per-module SDK/signing config for the ATAK5.6 module. NOT shared with
-# ATAK5.7 — this is what keeps the two SDK targets independent while
-# ../app/src stays a single shared source tree.
+# SDK/signing config for the standalone ATAK5.6 project. This project is fully
+# self-contained (its own src/, build scripts, and Gradle wrapper) and shares
+# nothing with ATAK5.7.
 #
 sdkPath=C\:\\path\\to\\ATAK-CIV-5.6.0-SDK
 takdev.plugin=C\:\\path\\to\\ATAK-CIV-5.6.0-SDK\\atak-gradle-takdev.jar
@@ -19,3 +19,8 @@ takReleaseKeyAlias=wintec_mapping
 takReleaseKeyFile=C\:\\path\\to\\your\\android_keystore
 takReleaseKeyFilePassword=tnttnt
 takReleaseKeyPassword=tnttnt
+
+# Build settings required by this standalone project (formerly in the repo-root
+# gradle.properties, which no longer exists as a build root).
+android.useAndroidX=true
+org.gradle.jvmargs=-Xms256m -Xmx4096m

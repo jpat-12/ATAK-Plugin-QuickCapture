@@ -1,15 +1,15 @@
 ////////////////////////////////////////////////////////////////////////////////
 //
-// This module targets ATAK 5.7.0. Its Java/resource source is NOT under this
-// directory — it's shared with ATAK5.6/ at ../app/src, so there is exactly one
-// copy of the plugin's code to keep up to date.
+// This module targets ATAK 5.7.0. It is fully self-contained: its Java/resource
+// source lives under ATAK5.7/src/ and is NOT shared with ATAK5.6/. The two
+// modules are independent copies — apply any shared change to both by hand.
 //
 // SDK path for this module comes from ATAK5.7/gradle.properties (sdkPath),
 // not the repo-root local.properties, so it stays independent of ATAK5.6/.
 //
-// The rest of the android{}/dependencies{} config lives in
-// ../gradle/plugin-android.gradle — edit that, not this file, for anything
-// that isn't specific to the 5.7 SDK.
+// The rest of the android{}/dependencies{} config lives in this module's own
+// plugin-android.gradle — edit that, not this file, for anything that isn't
+// specific to the 5.7 SDK.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -75,11 +75,11 @@ buildscript {
 }
 
 plugins {
-    id("com.android.application")
+    id("com.android.application") version "8.13.0"
 }
 apply {
     plugin("atak-takdev-plugin")
-    from("../gradle/typst.gradle")
+    from("typst.gradle")
 }
 
-apply from: '../gradle/plugin-android.gradle'
+apply from: 'plugin-android.gradle'
