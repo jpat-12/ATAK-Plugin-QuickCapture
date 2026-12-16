@@ -302,6 +302,8 @@ dependencies {
     // androidsvg-aar is already bundled in main.jar — do not re-declare
 
     testImplementation 'junit:junit:4.13.2'
+    // android.jar's org.json is a stub in local unit tests; the parser tests need the real one
+    testImplementation 'org.json:json:20231013'
 }
 
 configurations.all {
