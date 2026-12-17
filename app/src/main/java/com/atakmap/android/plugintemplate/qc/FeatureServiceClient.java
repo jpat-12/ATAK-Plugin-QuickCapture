@@ -1,6 +1,8 @@
 package com.atakmap.android.plugintemplate.qc;
 
 import com.atakmap.android.plugintemplate.qc.model.QcField;
+import com.atakmap.android.plugintemplate.util.LogRedact;
+import com.atakmap.android.plugintemplate.util.TokenHostPolicy;
 import com.atakmap.coremap.log.Log;
 
 import java.io.BufferedReader;
@@ -143,14 +145,14 @@ public class FeatureServiceClient {
             StringBuilder body = new StringBuilder();
             body.append("features=").append(encodeParam(featuresJson));
             body.append("&f=json");
-            if (session.token != null && !session.token.isEmpty()) {
-                body.append("&token=").append(encodeParam(session.token));
+            String endpoint = session.addFeaturesUrl();
+            if (mayAttach(endpoint, session.token)) {
+                body.append("&token=" + encodeParam(session.token));
             }
 
-            String endpoint = session.addFeaturesUrl();
             int code = httpPost(endpoint, body.toString(),
                                 "application/x-www-form-urlencoded");
-            Log.d(TAG, "addFeatures → " + code + " at " + endpoint);
+            Log.d(TAG, "addFeatures → " + code + " at " + LogRedact.url(endpoint));
             return code;
 
         } catch (Exception e) {
@@ -170,7 +172,7 @@ public class FeatureServiceClient {
      */
     public String resolveLayerName(String featureServiceUrl, String token) {
         String urlStr = featureServiceUrl + "?f=json";
-        if (token != null && !token.isEmpty()) urlStr += "&token=" + encodeParam(token);
+        if (mayAttach(featureServiceUrl, token)) urlStr += "&token=" + encodeParam(token);
         try {
             String body = httpGet(urlStr);
             if (body == null) return "Unknown Layer";
@@ -220,7 +222,7 @@ public class FeatureServiceClient {
         List<QcField> result = new ArrayList<>();
         try {
             String urlStr = featureServiceUrl + "?f=json";
-            if (token != null && !token.isEmpty()) urlStr += "&token=" + encodeParam(token);
+            if (mayAttach(featureServiceUrl, token)) urlStr += "&token=" + encodeParam(token);
 
             String body = httpGet(urlStr);
             if (body == null) return result;
@@ -336,7 +338,7 @@ public class FeatureServiceClient {
         try {
             int code = conn.getResponseCode();
             if (code != 200) {
-                Log.w(TAG, "GET " + urlStr + " → " + code);
+                Log.w(TAG, "GET " + LogRedact.url(urlStr) + " → " + code);
                 return null;
             }
             BufferedReader r = new BufferedReader(
@@ -366,13 +368,23 @@ public class FeatureServiceClient {
         }
     }
 
+    /**
+     * This client has no way to ask the user, so outside ArcGIS Online the request goes without
+     * the token (see {@link TokenHostPolicy}).
+     */
+    private static boolean mayAttach(String url, String token) {
+        return token != null && !token.isEmpty()
+                && TokenHostPolicy.decide(url) == TokenHostPolicy.Decision.ATTACH;
+    }
+
     private HttpURLConnection openConn(String urlStr, String method) throws Exception {
         HttpURLConnection c = (HttpURLConnection) new URL(urlStr).openConnection();
         c.setRequestMethod(method);
         c.setConnectTimeout(TIMEOUT);
         c.setReadTimeout(TIMEOUT);
         c.setRequestProperty("User-Agent", UA);
-        c.setInstanceFollowRedirects(true);
+        // Requests may carry the token; don't let a redirect forward it to another host.
+        c.setInstanceFollowRedirects(false);
         return c;
     }
 
