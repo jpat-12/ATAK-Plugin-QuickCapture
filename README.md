@@ -22,6 +22,10 @@ renders their capture-button interface in an ATAK half-screen dropdown.
 - ATAK self-marker geometry and variable substitution for callsign, timestamp,
   project name, latitude, longitude, and altitude
 - ArcGIS Feature Service `addFeatures` submission
+- Photos per button, as the project's `cameraInfo` sets them: no photo step, optional,
+  or required (up to `maxMedia` photos). Photos are taken with the device's own camera
+  app and uploaded with `addAttachment` after the feature is created. Layers without
+  attachments skip the photo step.
 - Last-project restore
 
 ## Screenshots
@@ -62,6 +66,6 @@ Build the debug APK:
 
 ## Remaining Native-Parity Work
 
-Esri OAuth sign-in/token refresh, project image resources, photo/video
-attachments, continuous line/polygon captures, tracking, offline replicas/edit
+Esri OAuth sign-in/token refresh, project image resources, video attachments,
+photo resizing (`imageSize`), gallery picks, continuous line/polygon captures, tracking, offline replicas/edit
 queueing, and advanced project rules are not yet implemented.

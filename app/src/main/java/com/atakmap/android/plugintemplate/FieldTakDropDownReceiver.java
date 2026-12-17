@@ -39,6 +39,7 @@ import com.atakmap.android.maps.MapView;
 import com.atakmap.android.maps.Marker;
 import com.atakmap.android.quickcapture.plugin.R;
 import com.atakmap.android.plugintemplate.qc.ArcGisQuickCaptureClient;
+import com.atakmap.android.plugintemplate.qc.PhotoRule;
 import com.atakmap.android.plugintemplate.qc.QuickCaptureProject;
 import com.atakmap.coremap.cot.event.CotDetail;
 import com.atakmap.coremap.cot.event.CotEvent;
@@ -58,6 +59,7 @@ import org.json.JSONObject;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -576,7 +578,44 @@ public class FieldTakDropDownReceiver extends DropDownReceiver implements OnStat
         submit(template, inputs, point);
     }
 
+    /**
+     * Run the button's photo step (if its config asks for one), then submit. The position
+     * is fixed before the photo is taken, so walking off to frame a shot doesn't move it.
+     */
     private void submit(QuickCaptureProject.Template template, Map<String, Object> inputs, GeoPoint point) {
+        final PhotoRule rule = template.photoRule == null ? PhotoRule.NONE : template.photoRule;
+        if (rule.mode == PhotoRule.Mode.NONE) {
+            send(template, inputs, point, Collections.emptyList());
+            return;
+        }
+        final QuickCaptureProject activeProject = project;
+        final String token = tokenEdit.getText().toString().trim();
+        status.setText("Checking " + template.label + " for photo support...");
+        worker.execute(() -> {
+            boolean accepts = client.layerAcceptsAttachments(activeProject.urlFor(template), token);
+            getMapView().post(() -> {
+                switch (rule.stepFor(accepts)) {
+                    case OPTIONAL:
+                    case REQUIRED:
+                        status.setText("Photo for " + template.label + "...");
+                        new DevicePhotoDialog(getMapView().getContext(), pluginContext,
+                                template.label, rule,
+                                photos -> send(template, inputs, point, photos)).show();
+                        break;
+                    case REQUIRED_BUT_LAYER_HAS_NO_ATTACHMENTS:
+                        toast(template.label + " asks for a photo, but its layer doesn't accept"
+                                + " attachments. Submitting without one.");
+                        send(template, inputs, point, Collections.emptyList());
+                        break;
+                    default:
+                        send(template, inputs, point, Collections.emptyList());
+                }
+            });
+        });
+    }
+
+    private void send(QuickCaptureProject.Template template, Map<String, Object> inputs,
+                      GeoPoint point, List<File> photos) {
         status.setText("Submitting " + template.label + "...");
         final QuickCaptureProject activeProject = project;
         final String callsign = getMapView().getDeviceCallsign();
@@ -586,13 +625,14 @@ public class FieldTakDropDownReceiver extends DropDownReceiver implements OnStat
                 JSONObject attributes = activeProject.resolveAttributes(template, inputs, callsign, point);
                 String layerUrl = activeProject.urlFor(template);
                 final long objectId = client.addFeature(layerUrl, token, point, attributes);
+                final String photoNote = uploadPhotos(layerUrl, token, objectId, photos);
                 getMapView().post(() -> {
                     String time = new SimpleDateFormat("HH:mm:ss", Locale.US).format(new Date());
                     status.setText("Captured " + template.label + " at " + time);
                     captureCount++;
                     qcCount.setText(captureCount + (captureCount == 1 ? " pt" : " pts"));
                     qcCount.setVisibility(View.VISIBLE);
-                    toast(template.label + " captured at " + time);
+                    toast(template.label + " captured at " + time + photoNote);
                     dropMarker(template, point, objectId, layerUrl);
                     showCheckmark(template);
                 });
@@ -609,6 +649,31 @@ public class FieldTakDropDownReceiver extends DropDownReceiver implements OnStat
                 });
             }
         });
+    }
+
+    /**
+     * Attach each photo to the new feature. Runs on the worker thread. Uploaded photos
+     * are deleted; any that fail stay in ATAK's tools/quickcapture/photos folder.
+     *
+     * @return text to append to the capture toast ("" when there were no photos)
+     */
+    private String uploadPhotos(String layerUrl, String token, long objectId, List<File> photos) {
+        if (photos == null || photos.isEmpty()) return "";
+        if (objectId < 0) return " (photo not attached: no feature id returned)";
+        int ok = 0;
+        for (File photo : photos) {
+            try {
+                client.addAttachment(layerUrl, token, objectId, photo);
+                DevicePhotoDialog.deletePhoto(photo);
+                ok++;
+            } catch (Exception e) {
+                com.atakmap.coremap.log.Log.w("QuickCapture.Photo",
+                        "attachment upload failed: " + e.getMessage());
+            }
+        }
+        if (ok == photos.size()) return ok == 1 ? " with photo" : " with " + ok + " photos";
+        return " (" + ok + " of " + photos.size() + " photos attached; the rest are kept in"
+                + " ATAK's tools/quickcapture/photos)";
     }
 
     private void startMapPlacement(QuickCaptureProject.Template template) {

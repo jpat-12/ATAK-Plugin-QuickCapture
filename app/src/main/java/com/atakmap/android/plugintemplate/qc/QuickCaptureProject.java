@@ -161,7 +161,10 @@ public final class QuickCaptureProject {
         public String image;
         public String url;
         public String type;
+        /** True when the button's config requires a photo ({@link #photoRule}). */
         public boolean photoRequired;
+        /** Whether this button asks for a photo, from its {@code cameraInfo}. */
+        public PhotoRule photoRule = PhotoRule.NONE;
         public final Map<String, Object> fields = new LinkedHashMap<>();
         public final List<String> inputIds = new ArrayList<>();
 
@@ -179,7 +182,12 @@ public final class QuickCaptureProject {
             JSONObject urlInfo = json.optJSONObject("urlInfo");
             if (urlInfo != null) t.url = urlInfo.optString("url", null);
             JSONObject camera = json.optJSONObject("cameraInfo");
-            t.photoRequired = camera != null && camera.optBoolean("required", false);
+            t.photoRule = PhotoRule.from(camera != null,
+                    optBool(camera, "required"), optBool(camera, "capturePhoto"),
+                    optStr(camera, "mode"),
+                    camera != null && camera.has("maxMedia") ? camera.optInt("maxMedia", 1) : null,
+                    json.has("photoMode") ? json.optString("photoMode", null) : null);
+            t.photoRequired = t.photoRule.mode == PhotoRule.Mode.REQUIRED;
             JSONArray fields = json.optJSONArray("fieldInfos");
             if (fields != null) for (int i = 0; i < fields.length(); i++) {
                 JSONObject field = fields.optJSONObject(i);
@@ -193,6 +201,21 @@ public final class QuickCaptureProject {
             }
             return t;
         }
+    }
+
+    private static Boolean optBool(JSONObject json, String key) {
+        if (json == null || !json.has(key) || json.isNull(key)) return null;
+        Object v = json.opt(key);
+        if (v instanceof Boolean) return (Boolean) v;
+        String s = String.valueOf(v).trim();
+        if ("true".equalsIgnoreCase(s)) return Boolean.TRUE;
+        if ("false".equalsIgnoreCase(s)) return Boolean.FALSE;
+        return null;
+    }
+
+    private static String optStr(JSONObject json, String key) {
+        if (json == null || !json.has(key) || json.isNull(key)) return null;
+        return String.valueOf(json.opt(key));
     }
 
     public static final class UserInput {

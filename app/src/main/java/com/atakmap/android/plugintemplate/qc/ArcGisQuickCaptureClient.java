@@ -167,6 +167,91 @@ public final class ArcGisQuickCaptureClient {
         failOnArcGisError(response);
     }
 
+    private final java.util.Map<String, Boolean> attachmentSupport =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * Whether the layer stores attachments ({@code hasAttachments} in its layer JSON).
+     * Cached per layer for the session. A layer whose JSON can't be read counts as "no".
+     */
+    public boolean layerAcceptsAttachments(String layerUrl, String token) {
+        String url = normalizeLayer(layerUrl);
+        Boolean cached = attachmentSupport.get(url);
+        if (cached != null) return cached;
+        boolean has;
+        try {
+            // POST so the token stays out of the URL, the same as addFeatures.
+            JSONObject json = new JSONObject(post(url, "f=json" + token(token)));
+            failOnArcGisError(json);
+            has = json.optBoolean("hasAttachments", false);
+            attachmentSupport.put(url, has);
+        } catch (Exception e) {
+            has = false;   // not cached: a network blip shouldn't stick for the session
+        }
+        return has;
+    }
+
+    /** Upload one JPEG as an attachment of feature {@code objectId}. */
+    public void addAttachment(String layerUrl, String token, long objectId, java.io.File jpeg)
+            throws Exception {
+        byte[] data = readFile(jpeg);
+        String boundary = "----QuickCapture" + Long.toHexString(System.nanoTime());
+        java.util.Map<String, String> fields = new java.util.LinkedHashMap<>();
+        fields.put("f", "json");
+        if (token != null && !token.isEmpty()) fields.put("token", token);
+        byte[] body = multipartBody(boundary, fields, "attachment", jpeg.getName(),
+                "image/jpeg", data);
+
+        HttpURLConnection connection = open(
+                normalizeLayer(layerUrl) + "/" + objectId + "/addAttachment", "POST");
+        connection.setDoOutput(true);
+        connection.setReadTimeout(TIMEOUT * 3);   // photos are big on a weak link
+        connection.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary);
+        connection.setFixedLengthStreamingMode(body.length);
+        try (OutputStream output = connection.getOutputStream()) { output.write(body); }
+        JSONObject response = new JSONObject(read(connection));
+        failOnArcGisError(response);
+        JSONObject result = response.optJSONObject("addAttachmentResult");
+        if (result == null || !result.optBoolean("success", false)) {
+            throw new Exception("ArcGIS rejected the photo: " + response);
+        }
+    }
+
+    /** A multipart/form-data body: the text fields, then one file part. */
+    static byte[] multipartBody(String boundary, java.util.Map<String, String> fields,
+                                String fileField, String fileName, String contentType,
+                                byte[] data) {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        String dash = "--" + boundary + "\r\n";
+        try {
+            for (java.util.Map.Entry<String, String> f : fields.entrySet()) {
+                out.write(dash.getBytes(StandardCharsets.UTF_8));
+                out.write(("Content-Disposition: form-data; name=\"" + f.getKey() + "\"\r\n\r\n"
+                        + f.getValue() + "\r\n").getBytes(StandardCharsets.UTF_8));
+            }
+            out.write(dash.getBytes(StandardCharsets.UTF_8));
+            out.write(("Content-Disposition: form-data; name=\"" + fileField
+                    + "\"; filename=\"" + fileName.replace("\"", "") + "\"\r\n"
+                    + "Content-Type: " + contentType + "\r\n\r\n")
+                    .getBytes(StandardCharsets.UTF_8));
+            out.write(data);
+            out.write(("\r\n--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
+        } catch (java.io.IOException e) {
+            throw new IllegalStateException(e);   // ByteArrayOutputStream never throws
+        }
+        return out.toByteArray();
+    }
+
+    private static byte[] readFile(java.io.File file) throws java.io.IOException {
+        try (InputStream in = new java.io.FileInputStream(file);
+             java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream()) {
+            byte[] buffer = new byte[8192];
+            int n;
+            while ((n = in.read(buffer)) >= 0) out.write(buffer, 0, n);
+            return out.toByteArray();
+        }
+    }
+
     public static final class FeatureRecord {
         public final double lat;
         public final double lon;
