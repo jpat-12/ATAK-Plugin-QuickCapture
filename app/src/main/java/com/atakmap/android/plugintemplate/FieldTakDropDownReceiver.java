@@ -66,8 +66,14 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public class FieldTakDropDownReceiver extends DropDownReceiver implements OnStateListener {
     public static final String SHOW = "com.atakmap.android.quickcapture.SHOW_PLUGIN";
@@ -76,6 +82,10 @@ public class FieldTakDropDownReceiver extends DropDownReceiver implements OnStat
     private final View root;
     private final ArcGisQuickCaptureClient client = new ArcGisQuickCaptureClient();
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    /** Pref holding hosts outside ArcGIS Online that the user allowed to receive the token. */
+    private static final String PREF_TOKEN_HOSTS = "token_hosts";
+    /** Hosts the user declined this session, so a sync loop doesn't ask again for each layer. */
+    private final Set<String> tokenDeclinedHosts = ConcurrentHashMap.newKeySet();
     private final ExecutorService iconWorker = Executors.newSingleThreadExecutor();
     private final LinearLayout projectArea;
     private final LinearLayout setupContent;
@@ -126,6 +136,7 @@ public class FieldTakDropDownReceiver extends DropDownReceiver implements OnStat
         root.findViewById(R.id.qc_clear).setOnClickListener(v -> clear());
         root.findViewById(R.id.qc_sync).setOnClickListener(v -> syncAll());
         setRetain(true);
+        client.setTokenApprover(this::approveTokenHost);
         restore();
         dragSyncListener = event -> {
             MapItem item = event.getItem();
@@ -885,6 +896,7 @@ public class FieldTakDropDownReceiver extends DropDownReceiver implements OnStat
         projectArea.removeAllViews();
         setSetupExpanded(true);
         preferences().edit().clear().apply();
+        tokenDeclinedHosts.clear();
         captureCount = 0;
         qcCount.setVisibility(View.GONE);
         for (Marker m : layerMarkers.values()) getMapView().getRootGroup().removeItem(m);
@@ -898,6 +910,55 @@ public class FieldTakDropDownReceiver extends DropDownReceiver implements OnStat
         projectIconsetUid = null;
         iconsetPngBytes.clear();
         templateFilenames.clear();
+    }
+
+    /**
+     * Ask whether the saved ArcGIS token may go to {@code host} (an https host outside ArcGIS
+     * Online that a project or QR code pointed at). Runs on the worker thread and waits for the
+     * answer; "Send token" is remembered for that host until the project is cleared.
+     */
+    private boolean approveTokenHost(String host) {
+        if (host == null || host.isEmpty()) return false;
+        Set<String> approved = preferences().getStringSet(PREF_TOKEN_HOSTS, null);
+        if (approved != null && approved.contains(host)) return true;
+        if (tokenDeclinedHosts.contains(host)) return false;
+        // Never block the UI thread waiting for a dialog it would have to show.
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) return false;
+
+        final CountDownLatch answered = new CountDownLatch(1);
+        final AtomicBoolean allow = new AtomicBoolean(false);
+        getMapView().post(() -> new AlertDialog.Builder(getMapView().getContext())
+                .setTitle("Send ArcGIS token to " + host + "?")
+                .setMessage("This project sends data to " + host + ", which is not ArcGIS Online.\n\n"
+                        + "Only send your ArcGIS token if you trust " + host + " (for example, your "
+                        + "organization's ArcGIS Enterprise portal). Anyone who receives the token "
+                        + "can act as you in ArcGIS until it expires.\n\n"
+                        + "\"Send without token\" still works for public layers.")
+                .setPositiveButton("Send token", (d, w) -> {
+                    Set<String> hosts = new HashSet<>();
+                    Set<String> saved = preferences().getStringSet(PREF_TOKEN_HOSTS, null);
+                    if (saved != null) hosts.addAll(saved);
+                    hosts.add(host);
+                    preferences().edit().putStringSet(PREF_TOKEN_HOSTS, hosts).apply();
+                    allow.set(true);
+                    answered.countDown();
+                })
+                .setNegativeButton("Send without token", (d, w) -> {
+                    tokenDeclinedHosts.add(host);
+                    answered.countDown();
+                })
+                .setOnCancelListener(d -> {
+                    tokenDeclinedHosts.add(host);
+                    answered.countDown();
+                })
+                .show());
+        try {
+            if (!answered.await(2, TimeUnit.MINUTES)) return false;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
+        return allow.get();
     }
 
     private SharedPreferences preferences() {

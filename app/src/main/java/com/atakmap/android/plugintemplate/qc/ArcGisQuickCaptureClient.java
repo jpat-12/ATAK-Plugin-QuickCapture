@@ -23,10 +23,39 @@ import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import com.caverock.androidsvg.SVG;
+import com.atakmap.android.plugintemplate.util.TokenHostPolicy;
 
 public final class ArcGisQuickCaptureClient {
     private static final int TIMEOUT = 20000;
     private static final Pattern ITEM_ID = Pattern.compile("(?i)(?<![0-9a-f])[0-9a-f]{32}(?![0-9a-f])");
+
+    /**
+     * Asked before the token is sent to an https host outside ArcGIS Online. Called on the
+     * worker thread and may block while the user decides. Return {@code true} to send the
+     * token to {@code host}, {@code false} to send the request without it.
+     */
+    public interface TokenApprover {
+        boolean approve(String host);
+    }
+
+    private volatile TokenApprover tokenApprover = host -> false;
+
+    public void setTokenApprover(TokenApprover approver) {
+        tokenApprover = approver != null ? approver : host -> false;
+    }
+
+    /** The token if it may go to {@code url}'s host, else null (send without a token). */
+    private String tokenFor(String url, String token) {
+        if (token == null || token.isEmpty()) return null;
+        switch (TokenHostPolicy.decide(url)) {
+            case ATTACH:
+                return token;
+            case ASK:
+                return tokenApprover.approve(TokenHostPolicy.hostOf(url)) ? token : null;
+            default:
+                return null;
+        }
+    }
 
     public QuickCaptureProject downloadProject(String source, String token) throws Exception {
         if (source.toLowerCase(Locale.US).contains("featureserver")) {
@@ -41,19 +70,23 @@ public final class ArcGisQuickCaptureClient {
         if (itemId == null) {
             throw new Exception("Could not find an ArcGIS project item ID after resolving: " + resolved.url);
         }
-        JSONObject metadata = new JSONObject(get("https://www.arcgis.com/sharing/rest/content/items/"
-                + itemId + "?f=json" + token(token)));
+        String metadataUrl = "https://www.arcgis.com/sharing/rest/content/items/" + itemId;
+        String metadataToken = tokenFor(metadataUrl, token);
+        JSONObject metadata = new JSONObject(get(metadataUrl + "?f=json" + token(metadataToken),
+                metadataToken != null));
         failOnArcGisError(metadata);
         String portal = metadata.optString("orgUrl", "https://www.arcgis.com");
+        String itemUrl = portal + "/sharing/rest/content/items/" + itemId;
+        String itemToken = tokenFor(itemUrl, token);
         JSONObject data;
         try {
             // The mobile app downloads the packaged project resource. The /data
             // endpoint may contain an older/reduced designer representation.
-            data = new JSONObject(get(portal + "/sharing/rest/content/items/" + itemId
-                    + "/resources/qc.project.json" + queryToken(token)));
+            data = new JSONObject(get(itemUrl + "/resources/qc.project.json"
+                    + queryToken(itemToken), itemToken != null));
         } catch (Exception resourceError) {
-            data = new JSONObject(get(portal + "/sharing/rest/content/items/" + itemId
-                    + "/data?f=json" + token(token)));
+            data = new JSONObject(get(itemUrl + "/data?f=json" + token(itemToken),
+                    itemToken != null));
             failOnArcGisError(data);
         }
         QuickCaptureProject project = QuickCaptureProject.parse(
@@ -76,8 +109,9 @@ public final class ArcGisQuickCaptureClient {
             if (itemId == null || itemId.isEmpty()) continue;
             try {
                 String url = "https://www.arcgis.com/sharing/rest/content/items/" + itemId
-                        + "/resources/images/" + encPath(template.image) + "?f=json" + token(token);
-                byte[] bytes = getBytes(url);
+                        + "/resources/images/" + encPath(template.image);
+                String iconToken = tokenFor(url, token);
+                byte[] bytes = getBytes(url + "?f=json" + token(iconToken), iconToken != null);
                 if (template.image.toLowerCase(Locale.US).endsWith(".svg")) {
                     SVG svg = SVG.getFromString(new String(bytes, StandardCharsets.UTF_8));
                     Bitmap bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888);
@@ -100,8 +134,9 @@ public final class ArcGisQuickCaptureClient {
         if (!Double.isNaN(point.getAltitude())) geometry.put("z", point.getAltitude());
         JSONArray features = new JSONArray().put(new JSONObject()
                 .put("geometry", geometry).put("attributes", attributes));
-        String body = "f=json&features=" + enc(features.toString()) + token(token);
-        JSONObject response = new JSONObject(post(normalizeLayer(layerUrl) + "/addFeatures", body));
+        String endpoint = normalizeLayer(layerUrl) + "/addFeatures";
+        String body = "f=json&features=" + enc(features.toString()) + token(tokenFor(endpoint, token));
+        JSONObject response = new JSONObject(post(endpoint, body));
         failOnArcGisError(response);
         JSONArray results = response.optJSONArray("addResults");
         if (results == null || results.length() == 0 || !results.getJSONObject(0).optBoolean("success")) {
@@ -126,8 +161,9 @@ public final class ArcGisQuickCaptureClient {
         }
         JSONArray features = new JSONArray().put(new JSONObject()
                 .put("geometry", geometry).put("attributes", attrs));
-        String body = "f=json&features=" + enc(features.toString()) + token(token);
-        JSONObject response = new JSONObject(post(normalizeLayer(layerUrl) + "/updateFeatures", body));
+        String endpoint = normalizeLayer(layerUrl) + "/updateFeatures";
+        String body = "f=json&features=" + enc(features.toString()) + token(tokenFor(endpoint, token));
+        JSONObject response = new JSONObject(post(endpoint, body));
         failOnArcGisError(response);
     }
 
@@ -233,9 +269,11 @@ public final class ArcGisQuickCaptureClient {
     }
 
     public List<FeatureRecord> queryFeatures(String layerUrl, String token) throws Exception {
-        String url = normalizeLayer(layerUrl) + "/query?where=1%3D1&outFields=*"
-                + "&returnGeometry=true&outSR=4326&f=json" + token(token);
-        JSONObject json = new JSONObject(get(url));
+        String endpoint = normalizeLayer(layerUrl) + "/query";
+        String queryToken = tokenFor(endpoint, token);
+        String url = endpoint + "?where=1%3D1&outFields=*"
+                + "&returnGeometry=true&outSR=4326&f=json" + token(queryToken);
+        JSONObject json = new JSONObject(get(url, queryToken != null));
         failOnArcGisError(json);
         JSONArray features = json.optJSONArray("features");
         if (features == null) return Collections.emptyList();
@@ -337,10 +375,19 @@ public final class ArcGisQuickCaptureClient {
                 + error.optString("message"));
     }
 
-    private String get(String url) throws Exception { return read(open(url, "GET")); }
-
-    private byte[] getBytes(String url) throws Exception {
+    /**
+     * @param carriesToken true when the URL includes the token: redirects are then not followed,
+     *                     so the token can't be forwarded to a host it wasn't approved for.
+     */
+    private String get(String url, boolean carriesToken) throws Exception {
         HttpURLConnection connection = open(url, "GET");
+        if (carriesToken) connection.setInstanceFollowRedirects(false);
+        return read(connection);
+    }
+
+    private byte[] getBytes(String url, boolean carriesToken) throws Exception {
+        HttpURLConnection connection = open(url, "GET");
+        if (carriesToken) connection.setInstanceFollowRedirects(false);
         int code = connection.getResponseCode();
         if (code >= 400) {
             connection.disconnect();
@@ -357,6 +404,7 @@ public final class ArcGisQuickCaptureClient {
 
     private String post(String url, String body) throws Exception {
         HttpURLConnection connection = open(url, "POST");
+        connection.setInstanceFollowRedirects(false);
         connection.setDoOutput(true);
         connection.setRequestProperty("Content-Type", "application/x-www-form-urlencoded");
         byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
