@@ -11,6 +11,10 @@ renders their capture-button interface in an ATAK half-screen dropdown.
 - QuickCapture deep links, ArcGIS item links, bare item IDs, and direct
   `FeatureServer` layer URLs
 - Public projects and private projects with a supplied ArcGIS token
+- The token is only sent over https: automatically to ArcGIS Online
+  (`arcgis.com` and its subdomains), and to any other host (for example an
+  ArcGIS Enterprise portal) only after you approve that host in a prompt. Choose
+  "Send without token" for public layers. Approvals are cleared with **Clear**.
 - Project `dataSources`, `templateGroups`, `templates`, `fieldInfos`, and
   `userInputs`
 - Native-style grouped button grid using project labels, colors, and columns

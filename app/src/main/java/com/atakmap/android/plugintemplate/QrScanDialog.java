@@ -30,6 +30,8 @@ import android.view.Window;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import com.atakmap.android.plugintemplate.util.LogRedact;
+import com.atakmap.android.quickcapture.plugin.BuildConfig;
 import com.atakmap.android.quickcapture.plugin.R;
 import com.atakmap.coremap.log.Log;
 import com.google.zxing.BinaryBitmap;
@@ -423,7 +425,9 @@ public class QrScanDialog extends Dialog {
             // QR code found!
             decoded = true;
             String url = result.getText();
-            Log.d(TAG, "QR decoded: " + url);
+            // QR codes can carry tokens or private project links: only a redacted form, and only
+            // in debug builds.
+            if (BuildConfig.DEBUG) Log.d(TAG, "QR decoded: " + LogRedact.url(url));
             mainHandler.post(() -> {
                 dismiss();
                 callback.onQrDecoded(url);
