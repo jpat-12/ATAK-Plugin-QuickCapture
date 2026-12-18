@@ -58,3 +58,6 @@ app/libs/main.jar
 
 # Logs
 *.log
+
+# Extracted ATAK SDK classes are licence-restricted; never commit them
+*.class
