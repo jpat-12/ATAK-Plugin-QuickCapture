@@ -29,6 +29,8 @@ takDebugKeyFile=C\:\\path\\to\\your\\android_keystore
 takDebugKeyFilePassword=tnttnt
 takDebugKeyPassword=tnttnt
 
+# Release builds fall back to the public SDK dev key above, which anyone can sign with.
+# For APKs you hand out, point these at your own private keystore (never commit it).
 takReleaseKeyAlias=wintec_mapping
 takReleaseKeyFile=C\:\\path\\to\\your\\android_keystore
 takReleaseKeyFilePassword=tnttnt
