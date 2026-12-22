@@ -8,7 +8,7 @@
 
 buildscript {
 
-    ext.PLUGIN_VERSION = "1.5.4"
+    ext.PLUGIN_VERSION = "1.6.0"
 
     def takdevVersion = '3.+'
 
@@ -226,7 +226,8 @@ android {
             // It is strongly encouraged that plugin developers do not modify the archiveBaseName, version code logic and version 
             // name logic to provide for consistency within the community.   
             setProperty("archivesBaseName", "ATAK-Plugin-" + rootProject.name + "-" + PLUGIN_VERSION + "-" + getVersionName() + "-" + ATAK_VERSION)
-            defaultConfig.versionCode = getVersionCode()
+            // Not takdev's getVersionCode(): it needs git, and every APK released so far came out as versionCode 1.
+            defaultConfig.versionCode = derivedVersionCode()
             defaultConfig.versionName = PLUGIN_VERSION + " (" + getVersionName() + ") - [" + ATAK_VERSION + "]"
         }
 
@@ -286,6 +287,14 @@ afterEvaluate {
             }
         }
     } catch (Exception ignored) { }
+}
+
+// versionCode = MAJOR*1_000_000 + MINOR*10_000 + PATCH*100 + ATAK minor, so 1.6.0 is 1060006 for ATAK 5.6
+// and 1060007 for ATAK 5.7. Never hand-edit it: it rises with PLUGIN_VERSION.
+def derivedVersionCode() {
+    def v = PLUGIN_VERSION.tokenize('.')
+    def atakMinor = ATAK_VERSION.tokenize('.')[1] as int
+    return (v[0] as int) * 1000000 + (v[1] as int) * 10000 + (v[2] as int) * 100 + atakMinor
 }
 
 // modified code to find the current flavor in progress

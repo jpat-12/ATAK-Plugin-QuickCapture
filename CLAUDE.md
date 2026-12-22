@@ -18,7 +18,8 @@ files by name before every commit.
   (README's short form: `.\gradlew.bat CivDebug`).
 
 ## Versioning
-- `PLUGIN_VERSION` in `app/build.gradle` (APK name and versionName come from it).
+- `PLUGIN_VERSION` in `app/build.gradle` (APK name, versionName and versionCode come from it). Keep the
+  README badge and the top entry of `CHANGELOG.md` the same.
 - Bump PATCH only (1.5.1 -> 1.5.2) per build unless Jon asks otherwise.
 
 ## Never run without Jon asking

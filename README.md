@@ -1,6 +1,6 @@
 # QuickCapture for ATAK
 
-[![Release v1.5.0](https://img.shields.io/badge/Release-v1.5.0-blue?style=for-the-badge)](https://github.com/jpat-12/ATAK-Plugin-QuickCapture/releases)
+[![Version 1.6.0](https://img.shields.io/badge/Version-1.6.0-blue?style=for-the-badge)](https://github.com/jpat-12/ATAK-Plugin-QuickCapture/releases)
 
 Report what you see with one tap, from inside ATAK. This plugin loads an **ArcGIS QuickCapture**
 project (a set of big buttons such as "Fire hazard" or "Road blocked") into ATAK. Tap a button and
@@ -27,11 +27,12 @@ your position, the time and your callsign are saved to your organization's ArcGI
 
 1. On the Android device, open the [Releases page](https://github.com/jpat-12/ATAK-Plugin-QuickCapture/releases)
    and download the APK that matches your ATAK version. A plugin built for one version won't load in another.
+   The ATAK version is in the file name:
 
-   | Your ATAK | Release | File |
-   |---|---|---|
-   | 5.7 | [QC v1.5.2](https://github.com/jpat-12/ATAK-Plugin-QuickCapture/releases/tag/ATAK5.7) | `ATAK-Plugin-QuickCapture-1.5.2--5.7.0-civ-release.apk` |
-   | 5.6 | [v1.5.0](https://github.com/jpat-12/ATAK-Plugin-QuickCapture/releases/tag/v1.5.0) | `ATAK-Plugin-QuickCapture-1.5.0--5.6.0-civ-release.apk` |
+   | Your ATAK | File name ends with |
+   |---|---|
+   | 5.7 | `5.7.0-civ-release.apk` |
+   | 5.6 | `5.6.0-civ-release.apk` |
 
 2. Open the downloaded file and tap **Install**. If Android asks, allow your browser or file manager to
    install apps.
@@ -84,7 +85,7 @@ To remove the plugin, uninstall **QuickCapture** in Android's **Settings → App
 - Required text and number fields, and pick lists
 - Automatic callsign, time, project name, latitude, longitude and altitude
 
-**In the source code but not in the released APKs yet** (1.5.3):
+**New in 1.6.0** (older APKs don't have these; see [CHANGELOG.md](CHANGELOG.md) for what is still untested):
 
 - Photos per button, as the project sets them: none, optional or required
 - The ArcGIS token goes only to ArcGIS Online over https. Any other server gets it only after you approve
