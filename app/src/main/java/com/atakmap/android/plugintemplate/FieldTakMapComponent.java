@@ -23,7 +23,7 @@ public class FieldTakMapComponent extends com.atakmap.android.maps.AbstractMapCo
         // Create the main drop-down receiver
         dropDown = new FieldTakDropDownReceiver(mapView, pluginContext);
 
-        // Register it to receive the show intent fired by FieldTakTool
+        // Register it to receive the show intent fired by QuickCaptureTool
         AtakBroadcast.DocumentedIntentFilter filter =
                 new AtakBroadcast.DocumentedIntentFilter();
         filter.addAction(FieldTakDropDownReceiver.SHOW,

@@ -5,11 +5,11 @@ import com.atak.plugins.impl.AbstractPluginTool;
 import com.atakmap.android.quickcapture.plugin.R;
 
 /**
- * Toolbar button — fires SHOW_FIELDTAK intent when tapped.
+ * Toolbar button — fires the SHOW_PLUGIN intent when tapped.
  */
-public class FieldTakTool extends AbstractPluginTool {
+public class QuickCaptureTool extends AbstractPluginTool {
 
-    public FieldTakTool(Context context) {
+    public QuickCaptureTool(Context context) {
         super(context,
                 context.getString(R.string.app_name),
                 context.getString(R.string.app_name),
