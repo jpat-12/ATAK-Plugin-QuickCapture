@@ -8,10 +8,12 @@ Plugin work follows the TAK-Template-AgentWorkspace framework: its root CLAUDE.m
 files by name before every commit.
 
 ## Build environment
-- Single ATAK plugin, `ATAK_VERSION` 5.6.0 (`app/build.gradle`), takdev plugin `3.+`.
+- Single ATAK plugin, takdev plugin `3.+`. One source builds for ATAK 5.6.0 (default) or 5.7.0:
+  `atakVersion` in `local.properties` (or `-PatakVersion=`), with `sdk.path` and `takdev.plugin` at the
+  same version's SDK. Release both APKs.
 - Copy `local.properties.example` to `local.properties` (gitignored): `sdk.dir`, plus
   `sdk.path` and `takdev.plugin` pointing at the ATAK-CIV-5.6.0 SDK.
-- `main.jar` goes in `app/libs/` (compileOnly, gitignored). Never commit it.
+- `main.jar` (same SDK version) goes in `app/libs/` (compileOnly, gitignored). Never commit it.
 - Build and test: `./gradlew assembleCivDebug testCivDebugUnitTest`
   (README's short form: `.\gradlew.bat CivDebug`).
 

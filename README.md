@@ -95,11 +95,11 @@ gallery, lines and areas, tracking, and saving captures while offline.
 
 ## Build it yourself (developers)
 
-You need JDK 17, the Android SDK, and the **ATAK-CIV 5.6.0 SDK** from [tak.gov](https://tak.gov) (free account).
+You need JDK 17, the Android SDK, and the **ATAK-CIV SDK**, 5.6.0 or 5.7.0, from [tak.gov](https://tak.gov) (free account).
 
 1. Copy `local.properties.example` to `local.properties` and set `sdk.dir`, `sdk.path` and `takdev.plugin`
-   for your computer. The comments in the file explain each one.
-2. Copy `main.jar` from the SDK to `app/libs/`.
+   for your computer. For ATAK 5.7, also set `atakVersion=5.7.0`. The comments in the file explain each one.
+2. Copy `main.jar` from that same SDK to `app/libs/`.
 3. Build and test: `./gradlew assembleCivDebug testCivDebugUnitTest` (on Windows, `.\gradlew.bat`).
 
 The APK is written under `app/build/outputs/apk/`. An APK you build is signed with a developer key, so it

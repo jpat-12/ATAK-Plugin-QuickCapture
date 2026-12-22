@@ -8,8 +8,7 @@
 
 buildscript {
 
-    ext.PLUGIN_VERSION = "1.5.3"
-    ext.ATAK_VERSION = '5.6.0'
+    ext.PLUGIN_VERSION = "1.5.4"
 
     def takdevVersion = '3.+'
 
@@ -31,6 +30,9 @@ buildscript {
                 getValueFromPropertiesFile(project.rootProject.file('local.properties'), name)
         return (null == prop) ? defValue : prop
     }
+
+    // 5.6.0 or 5.7.0, from -PatakVersion or local.properties. sdk.path must point at the same version.
+    ext.ATAK_VERSION = getProperty('atakVersion', '5.6.0')
 
     def urlKey = 'takrepo.url'
 
