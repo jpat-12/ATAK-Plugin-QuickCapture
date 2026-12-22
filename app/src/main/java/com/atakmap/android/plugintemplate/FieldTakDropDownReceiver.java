@@ -592,7 +592,16 @@ public class FieldTakDropDownReceiver extends DropDownReceiver implements OnStat
         final String token = tokenEdit.getText().toString().trim();
         status.setText("Checking " + template.label + " for photo support...");
         worker.execute(() -> {
-            boolean accepts = client.layerAcceptsAttachments(activeProject.urlFor(template), token);
+            final boolean accepts;
+            try {
+                accepts = client.layerAcceptsAttachments(activeProject.urlFor(template), token);
+            } catch (Exception e) {
+                getMapView().post(() -> {
+                    status.setText("Submission failed");
+                    toast(e.getMessage());
+                });
+                return;
+            }
             getMapView().post(() -> {
                 switch (rule.stepFor(accepts)) {
                     case OPTIONAL:
