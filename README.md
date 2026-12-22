@@ -1,71 +1,107 @@
-# QuickCapture
+# QuickCapture for ATAK
 
-[![Release v1.5.0](https://img.shields.io/badge/Release-v1.5.0-blue?style=for-the-badge)](https://github.com/jpat-12/ATAK-Plugin-QuickCapture/releases/tag/v1.5.0)
+[![Release v1.5.0](https://img.shields.io/badge/Release-v1.5.0-blue?style=for-the-badge)](https://github.com/jpat-12/ATAK-Plugin-QuickCapture/releases)
 
-ATAK CIV 5.6 plugin that downloads ArcGIS QuickCapture project definitions and
-renders their capture-button interface in an ATAK half-screen dropdown.
+Report what you see with one tap, from inside ATAK. This plugin loads an **ArcGIS QuickCapture**
+project (a set of big buttons such as "Fire hazard" or "Road blocked") into ATAK. Tap a button and
+your position, the time and your callsign are saved to your organization's ArcGIS map.
 
-## Implemented
+![Project setup and capture buttons](screenshots/ProjectSetupAndProjectButtons.png)
 
-- Camera QR scanning inside ATAK
-- QuickCapture deep links, ArcGIS item links, bare item IDs, and direct
-  `FeatureServer` layer URLs
-- Public projects and private projects with a supplied ArcGIS token
-- The token is only sent over https: automatically to ArcGIS Online
-  (`arcgis.com` and its subdomains), and to any other host (for example an
-  ArcGIS Enterprise portal) only after you approve that host in a prompt. Choose
-  "Send without token" for public layers. Approvals are cleared with **Clear**.
-- Project `dataSources`, `templateGroups`, `templates`, `fieldInfos`, and
-  `userInputs`
-- Native-style grouped button grid using project labels, colors, and columns
-- Required text/numeric inputs and coded-value pickers
-- ATAK self-marker geometry and variable substitution for callsign, timestamp,
-  project name, latitude, longitude, and altitude
-- ArcGIS Feature Service `addFeatures` submission
-- Photos per button, as the project's `cameraInfo` sets them: no photo step, optional,
-  or required (up to `maxMedia` photos). Photos are taken with the device's own camera
-  app and uploaded with `addAttachment` after the feature is created. Layers without
-  attachments skip the photo step.
-- Last-project restore
+**New to these tools?**
 
-## Screenshots
+- **ATAK** (Team Awareness Kit for Android) is a map app that teams use to see each other and share
+  points on a live map. A **plugin** is an add-on you install next to it.
+- **[ArcGIS QuickCapture](https://www.esri.com/en-us/arcgis/products/arcgis-quickcapture/overview)**
+  is Esri's app for fast field reporting. Someone in your organization designs the buttons once, and
+  everyone in the field uses them.
 
-**Project setup and capture buttons**
-![Project Setup and Capture Buttons](screenshots/ProjectSetupAndProjectButtons.png)
+## What you need
 
-**Plugin loaded with toast notification and icon placement**
-![Plugin Loaded](screenshots/PluginLoaded-FireHazardToastNotificationAndIcon.png)
+- An Android phone or tablet with **ATAK-CIV 5.6 or 5.7**. The version is shown on ATAK's start-up screen.
+- A **QuickCapture project** made by you or your ArcGIS administrator, and its QR code or link.
+- For a private project, an **ArcGIS token** from your ArcGIS administrator. Public projects need none.
+- An internet connection when you load the project and send captures. There is no offline queue yet.
 
-**Hazard toast notification and icon placement**
-![Hazard Toast and Icon](screenshots/HazardToastNotification&IconPlacement.png)
+## Install
 
-**Manual drop via long-hold with toast notification**
-![Manual Drop Long-Hold](screenshots/ManualDrop-LongHold-ToastNotification.png)
+1. On the Android device, open the [Releases page](https://github.com/jpat-12/ATAK-Plugin-QuickCapture/releases)
+   and download the APK that matches your ATAK version. A plugin built for one version won't load in another.
 
-**Pop-up information panel**
-![Pop-up Information](screenshots/PopUpInformation.png)
+   | Your ATAK | Release | File |
+   |---|---|---|
+   | 5.7 | [QC v1.5.2](https://github.com/jpat-12/ATAK-Plugin-QuickCapture/releases/tag/ATAK5.7) | `ATAK-Plugin-QuickCapture-1.5.2--5.7.0-civ-release.apk` |
+   | 5.6 | [v1.5.0](https://github.com/jpat-12/ATAK-Plugin-QuickCapture/releases/tag/v1.5.0) | `ATAK-Plugin-QuickCapture-1.5.0--5.6.0-civ-release.apk` |
 
-## Build
+2. Open the downloaded file and tap **Install**. If Android asks, allow your browser or file manager to
+   install apps.
+3. Open ATAK. If it asks whether to load the new plugin, accept. If it doesn't ask, open ATAK's menu (☰),
+   choose **Plugins** and turn on **QuickCapture**.
+4. The QuickCapture icon is now in ATAK's toolbar or menu.
 
-Copy `local.properties.example` to `local.properties` and set the paths for
-your environment:
+## Use it
 
-```properties
-sdk.dir=/path/to/android-sdk
-takrepo.url=...
-```
+1. Tap the QuickCapture icon. A panel opens beside the map.
+2. Under **PROJECT SETUP**, tap **SCAN QR** and point the camera at the project's QR code. Or paste the
+   project link and tap **LOAD**. For a private project, paste the token first.
+3. The project's buttons appear. Then:
+   - **Tap** a button to capture at your current position.
+   - **Press and hold** a button, then tap the map, to capture somewhere else.
+4. Fill in any fields the project asks for and tap **Submit Report**. A message confirms the capture and
+   an icon appears on your map.
 
-The ATAK SDK (`main.jar`) goes in `app/libs/`. See the ATAK developer guide for
-SDK setup details.
+| Button | What it does |
+|---|---|
+| **SCAN QR** | Reads a project QR code with the camera |
+| **LOAD** | Loads the link, item ID or `FeatureServer` address you pasted |
+| **SYNC** | Gets the latest data from the server |
+| **CLEAR** | Forgets the project and any approved servers |
 
-Build the debug APK:
+The last project loads again by itself the next time you open the panel.
 
-```powershell
-.\gradlew.bat CivDebug
-```
+## If something goes wrong
 
-## Remaining Native-Parity Work
+| What you see | What to do |
+|---|---|
+| The plugin isn't listed, or ATAK won't load it | The APK's ATAK version (`5.6.0` or `5.7.0` in the file name) must match your ATAK |
+| "ATAK GPS position is unavailable" | Wait for ATAK to show your position, or press and hold the button to place the point by hand |
+| "Could not load project" | Check the internet connection and the link. If the project is private, you need a token, and tokens expire |
+| "Allow ATAK to use the camera" | Android **Settings → Apps → ATAK → Permissions → Camera** |
+| "Submission failed" | Check the connection, and that your account or the public may add records to that layer |
 
-Esri OAuth sign-in/token refresh, project image resources, video attachments,
-photo resizing (`imageSize`), gallery picks, continuous line/polygon captures, tracking, offline replicas/edit
-queueing, and advanced project rules are not yet implemented.
+To remove the plugin, uninstall **QuickCapture** in Android's **Settings → Apps**.
+
+## More screenshots
+
+| Hazard placed on the map | Placing a point by hand | Point details |
+|---|---|---|
+| ![Hazard toast and icon](screenshots/HazardToastNotification&IconPlacement.png) | ![Manual drop](screenshots/ManualDrop-LongHold-ToastNotification.png) | ![Pop-up information](screenshots/PopUpInformation.png) |
+
+## What is supported
+
+- Camera QR scanning, QuickCapture links, ArcGIS item links, item IDs and direct `FeatureServer` layer addresses
+- The project's own button groups, labels, colors and columns
+- Required text and number fields, and pick lists
+- Automatic callsign, time, project name, latitude, longitude and altitude
+
+**In the source code but not in the released APKs yet** (1.5.3):
+
+- Photos per button, as the project sets them: none, optional or required
+- The ArcGIS token goes only to ArcGIS Online over https. Any other server gets it only after you approve
+  that server in a prompt. Choose **Send without token** for public layers
+
+**Not supported yet:** signing in to ArcGIS with a user name, video, resizing photos, picking photos from the
+gallery, lines and areas, tracking, and saving captures while offline.
+
+## Build it yourself (developers)
+
+You need JDK 17, the Android SDK, and the **ATAK-CIV 5.6.0 SDK** from [tak.gov](https://tak.gov) (free account).
+
+1. Copy `local.properties.example` to `local.properties` and set `sdk.dir`, `sdk.path` and `takdev.plugin`
+   for your computer. The comments in the file explain each one.
+2. Copy `main.jar` from the SDK to `app/libs/`.
+3. Build and test: `./gradlew assembleCivDebug testCivDebugUnitTest` (on Windows, `.\gradlew.bat`).
+
+The APK is written under `app/build/outputs/apk/`. An APK you build is signed with a developer key, so it
+loads in the developer ATAK that comes with the SDK, not in ATAK from Google Play. Never commit
+`local.properties`, `main.jar` or a keystore.
