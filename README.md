@@ -98,11 +98,14 @@ gallery, lines and areas, tracking, and saving captures while offline.
 
 You need JDK 17, the Android SDK, and the **ATAK-CIV SDK**, 5.6.0 or 5.7.0, from [tak.gov](https://tak.gov) (free account).
 
-1. Copy `local.properties.example` to `local.properties` and set `sdk.dir`, `sdk.path` and `takdev.plugin`
-   for your computer. For ATAK 5.7, also set `atakVersion=5.7.0`. The comments in the file explain each one.
-2. Copy `main.jar` from that same SDK to `app/libs/`.
-3. Build and test: `./gradlew assembleCivDebug testCivDebugUnitTest` (on Windows, `.\gradlew.bat`).
+Each ATAK version has its own folder with its own copy of the plugin: `ATAK5.6/` and `ATAK5.7/`. Work in the
+folder for the ATAK you are building for:
 
-The APK is written under `app/build/outputs/apk/`. An APK you build is signed with a developer key, so it
+1. In that folder, copy `local.properties.example` to `local.properties` and set `sdk.dir`, `sdk.path` and
+   `takdev.plugin` for your computer, pointing at that version's SDK. The comments in the file explain each one.
+2. Copy `main.jar` from that same SDK to the folder's `app/libs/`.
+3. Build and test from that folder: `./gradlew assembleCivDebug testCivDebugUnitTest` (on Windows, `.\gradlew.bat`).
+
+The APK is written under that folder's `app/build/outputs/apk/`. A fix goes into both folders. An APK you build is signed with a developer key, so it
 loads in the developer ATAK that comes with the SDK, not in ATAK from Google Play. Never commit
 `local.properties`, `main.jar` or a keystore.

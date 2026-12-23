@@ -15,10 +15,6 @@ sdk.dir=C\:\\Users\\YOUR_USERNAME\\AppData\\Local\\Android\\Sdk
 # org.gradle.java.home=C\:\\Program Files\\Android\\openjdk\\jdk-21.0.8
 
 # ── ATAK CIV SDK ─────────────────────────────────────────────────────────────
-# ATAK version to build for: 5.6.0 (default) or 5.7.0. An APK loads only in the version it was
-# built for. When you change it, change sdk.path and takdev.plugin below to that version's SDK too.
-atakVersion=5.6.0
-
 # Point to the root of the extracted ATAK-CIV-SDK folder.
 sdk.path=C\:\\path\\to\\ATAK-CIV-5.6.0-SDK
 

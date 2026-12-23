@@ -6,7 +6,7 @@ For ATAK-CIV 5.6 and 5.7, one APK for each. Replaces 1.5.0 (ATAK 5.6) and 1.5.2 
 
 **New**
 
-- Both ATAK versions are built from the same source, so they have the same features and fixes.
+- Each ATAK version has its own folder, `ATAK5.6/` and `ATAK5.7/`, with the same features and fixes in both.
 - Photos follow each button's own setting in the project: none, optional or required. They are taken with the
   phone's camera app.
 

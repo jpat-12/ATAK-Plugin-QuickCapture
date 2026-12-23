@@ -1,6 +1,6 @@
 # Build output
 build/
-app/build/
+**/app/build/
 **/build/
 dist/
 
@@ -36,7 +36,7 @@ token.json
 secrets.properties
 
 # Generated source
-app/src/main/gen/
+**/app/src/main/gen/
 
 # ProGuard mapping (keep if you need crash symbolication; gitignore if not)
 app/build/proguard-civ-debug-mapping.txt
@@ -54,7 +54,7 @@ Desktop.ini
 
 # ATAK SDK main.jar — 31 MB, sourced from ATAK-CIV-SDK locally; not committed
 main.jar
-app/libs/main.jar
+**/app/libs/main.jar
 
 # Logs
 *.log

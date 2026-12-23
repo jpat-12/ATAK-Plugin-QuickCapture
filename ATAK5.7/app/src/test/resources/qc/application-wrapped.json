@@ -1,0 +1,18 @@
+{
+  "application": {
+    "itemId": "4444eeee5555ffff6666aaaa7777bbbb",
+    "dataSources": [
+      { "url": "https://services.example.invalid/arcgis/rest/services/Roads/FeatureServer/2" }
+    ],
+    "templateGroups": [
+      {
+        "label": "Road damage",
+        "columns": 0,
+        "templates": [
+          { "id": "pothole", "displayInfo": { "label": "Pothole" } },
+          { "id": "washout", "dataSourceId": "0" }
+        ]
+      }
+    ]
+  }
+}

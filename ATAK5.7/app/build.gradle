@@ -31,8 +31,8 @@ buildscript {
         return (null == prop) ? defValue : prop
     }
 
-    // 5.6.0 or 5.7.0, from -PatakVersion or local.properties. sdk.path must point at the same version.
-    ext.ATAK_VERSION = getProperty('atakVersion', '5.6.0')
+    // This folder builds for ATAK 5.7 only; ATAK5.6/ is its own copy. sdk.path must point at the 5.7 SDK.
+    ext.ATAK_VERSION = "5.7.0"
 
     def urlKey = 'takrepo.url'
 
@@ -43,7 +43,7 @@ buildscript {
     ext.takrepoUrl = getProperty(urlKey, 'https://localhost/')
     ext.takrepoUser = getProperty('takrepo.user', 'invalid')
     ext.takrepoPassword = getProperty('takrepo.password', 'invalid')
-    ext.takdevPlugin = getProperty('takdev.plugin', "${rootDir}/../../atak-gradle-takdev.jar")
+    ext.takdevPlugin = getProperty('takdev.plugin', "${rootDir}/../../../atak-gradle-takdev.jar")
 
     repositories {
         google()

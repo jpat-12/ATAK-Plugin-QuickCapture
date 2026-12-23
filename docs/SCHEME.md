@@ -339,7 +339,7 @@ On plugin `onStart`, if a saved session exists and "auto-reconnect" is enabled, 
 
 ## Dependencies to Add
 
-In [`app/build.gradle`](../app/build.gradle), add to `dependencies {}`:
+In each version folder's `app/build.gradle` ([5.6](../ATAK5.6/app/build.gradle), [5.7](../ATAK5.7/app/build.gradle)), add to `dependencies {}`:
 
 ```groovy
 // QR / Barcode scanning

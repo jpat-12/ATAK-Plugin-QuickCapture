@@ -57,7 +57,7 @@ task runTypst(dependsOn: setupTypst) {
     description = "Runs the Typst executable with the first .typ file (excluding formatting.typ)."
 
     // Constants, adjust as needed on a per-project basis
-    def srcDir = file("$rootDir/docs/user_manual")
+    def srcDir = file("$rootDir/../docs/user_manual")
     def extractDir = file("$rootDir/app/build/typst/extracted/typst-x86_64-unknown-linux-musl")
     def assetsDir = file("$rootDir/app/src/main/assets")
 
@@ -105,7 +105,7 @@ task runTypst(dependsOn: setupTypst) {
         // Run the typst compile command
         def typstCommand = [
                 "${typstExecutable}", "compile",
-                "--root", "$rootDir",
+                "--root", "$rootDir/..",
                 "--font-path", "$srcDir",
                 "${typFile.absolutePath}",
                 "${assetsDir.absolutePath}/usermanual.pdf"
