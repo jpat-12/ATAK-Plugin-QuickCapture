@@ -1,6 +1,6 @@
 # QuickCapture for ATAK
 
-[![Release v1.5.0](https://img.shields.io/badge/Release-v1.5.0-blue?style=for-the-badge)](https://github.com/jpat-12/ATAK-Plugin-QuickCapture/releases)
+[![Version 1.6.0](https://img.shields.io/badge/Version-1.6.0-blue?style=for-the-badge)](https://github.com/jpat-12/ATAK-Plugin-QuickCapture/releases)
 
 Report what you see with one tap, from inside ATAK. This plugin loads an **ArcGIS QuickCapture**
 project (a set of big buttons such as "Fire hazard" or "Road blocked") into ATAK. Tap a button and
@@ -27,11 +27,12 @@ your position, the time and your callsign are saved to your organization's ArcGI
 
 1. On the Android device, open the [Releases page](https://github.com/jpat-12/ATAK-Plugin-QuickCapture/releases)
    and download the APK that matches your ATAK version. A plugin built for one version won't load in another.
+   The ATAK version is in the file name:
 
-   | Your ATAK | Release | File |
-   |---|---|---|
-   | 5.7 | [QC v1.5.2](https://github.com/jpat-12/ATAK-Plugin-QuickCapture/releases/tag/ATAK5.7) | `ATAK-Plugin-QuickCapture-1.5.2--5.7.0-civ-release.apk` |
-   | 5.6 | [v1.5.0](https://github.com/jpat-12/ATAK-Plugin-QuickCapture/releases/tag/v1.5.0) | `ATAK-Plugin-QuickCapture-1.5.0--5.6.0-civ-release.apk` |
+   | Your ATAK | File name ends with |
+   |---|---|
+   | 5.7 | `5.7.0-civ-release.apk` |
+   | 5.6 | `5.6.0-civ-release.apk` |
 
 2. Open the downloaded file and tap **Install**. If Android asks, allow your browser or file manager to
    install apps.
@@ -84,7 +85,7 @@ To remove the plugin, uninstall **QuickCapture** in Android's **Settings → App
 - Required text and number fields, and pick lists
 - Automatic callsign, time, project name, latitude, longitude and altitude
 
-**In the source code but not in the released APKs yet** (1.5.3):
+**New in 1.6.0** (older APKs don't have these; see [CHANGELOG.md](CHANGELOG.md) for what is still untested):
 
 - Photos per button, as the project sets them: none, optional or required
 - The ArcGIS token goes only to ArcGIS Online over https. Any other server gets it only after you approve
@@ -95,13 +96,16 @@ gallery, lines and areas, tracking, and saving captures while offline.
 
 ## Build it yourself (developers)
 
-You need JDK 17, the Android SDK, and the **ATAK-CIV 5.6.0 SDK** from [tak.gov](https://tak.gov) (free account).
+You need JDK 17, the Android SDK, and the **ATAK-CIV SDK**, 5.6.0 or 5.7.0, from [tak.gov](https://tak.gov) (free account).
 
-1. Copy `local.properties.example` to `local.properties` and set `sdk.dir`, `sdk.path` and `takdev.plugin`
-   for your computer. The comments in the file explain each one.
-2. Copy `main.jar` from the SDK to `app/libs/`.
-3. Build and test: `./gradlew assembleCivDebug testCivDebugUnitTest` (on Windows, `.\gradlew.bat`).
+Each ATAK version has its own folder with its own copy of the plugin: `ATAK5.6/` and `ATAK5.7/`. Work in the
+folder for the ATAK you are building for:
 
-The APK is written under `app/build/outputs/apk/`. An APK you build is signed with a developer key, so it
+1. In that folder, copy `local.properties.example` to `local.properties` and set `sdk.dir`, `sdk.path` and
+   `takdev.plugin` for your computer, pointing at that version's SDK. The comments in the file explain each one.
+2. Copy `main.jar` from that same SDK to the folder's `app/libs/`.
+3. Build and test from that folder: `./gradlew assembleCivDebug testCivDebugUnitTest` (on Windows, `.\gradlew.bat`).
+
+The APK is written under that folder's `app/build/outputs/apk/`. A fix goes into both folders. An APK you build is signed with a developer key, so it
 loads in the developer ATAK that comes with the SDK, not in ATAK from Google Play. Never commit
 `local.properties`, `main.jar` or a keystore.

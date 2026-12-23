@@ -1,0 +1,55 @@
+{
+  "project": {
+    "itemId": "0000aaaa1111bbbb2222cccc3333dddd",
+    "dataSources": [
+      { "dataSourceId": "0", "url": "https://services.example.invalid/arcgis/rest/services/Hazards/FeatureServer/0" },
+      { "dataSourceId": "1", "url": "https://services.example.invalid/arcgis/rest/services/Assets/FeatureServer/1" }
+    ],
+    "userInputs": [
+      { "id": "crew", "label": "Crew name", "mode": "project", "fieldType": "esriFieldTypeString", "required": true },
+      { "id": "count", "label": "How many", "fieldType": "esriFieldTypeInteger",
+        "domain": { "codedValues": [ { "name": "One", "code": 1 }, { "name": "Two", "code": 2 }, "not-an-object" ] } },
+      { "id": "depth", "fieldType": "esriFieldTypeDouble" }
+    ],
+    "templateGroups": [
+      {
+        "label": "Hazards",
+        "columns": 3,
+        "templates": [
+          {
+            "templateId": "downed-tree",
+            "captureInfo": { "dataSourceId": "0" },
+            "displayInfo": { "label": "Downed tree", "color": "#AA3300", "image": "tree.png" },
+            "cameraInfo": { "required": true },
+            "fieldInfos": [
+              { "fieldName": "TYPE", "value": "tree" },
+              { "fieldName": "CREW", "value": "${userInput:crew}" },
+              { "fieldName": "COUNT", "value": "${userInput:count}" },
+              { "fieldName": "COUNT_AGAIN", "value": "${userInput:count}" },
+              { "fieldName": "REPORTER", "value": "${username}" },
+              { "fieldName": "HEADING", "value": "${compassDirection}" },
+              { "fieldName": "NOTE", "value": null },
+              "not-an-object"
+            ]
+          },
+          {
+            "templateId": "hazard-guide",
+            "captureInfo": { "dataSourceId": "no-such-source" },
+            "displayInfo": { "label": "Hazard guide" },
+            "urlInfo": { "url": "https://help.example.invalid/hazards" }
+          }
+        ]
+      },
+      { "name": "Assets", "templateIds": [ "water-point" ] }
+    ],
+    "templates": [
+      {
+        "id": "water-point",
+        "dataSourceId": "1",
+        "displayInfo": { "label": "Water point" },
+        "fieldInfos": [ { "fieldName": "DEPTH", "value": "${userInput:depth}" }, { "fieldName": "FLOW", "value": 12.5 } ]
+      },
+      { "templateId": "ungrouped", "dataSourceId": "1" }
+    ]
+  }
+}
