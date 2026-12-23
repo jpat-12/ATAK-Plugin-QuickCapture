@@ -9,11 +9,11 @@ import gov.tak.api.plugin.IServiceController;
  * Plugin entry point — registered in plugin.xml.
  * Uses AbstractPlugin so we get AbstractPluginTool + AbstractMapComponent wiring.
  */
-public class FieldTakLifecycle extends AbstractPlugin {
+public class QuickCaptureLifecycle extends AbstractPlugin {
 
-    public FieldTakLifecycle(IServiceController serviceController) {
+    public QuickCaptureLifecycle(IServiceController serviceController) {
         super(serviceController,
-                new FieldTakTool(serviceController
+                new QuickCaptureTool(serviceController
                         .getService(PluginContextProvider.class)
                         .getPluginContext()),
                 new FieldTakMapComponent());
