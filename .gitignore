@@ -1,3 +1,11 @@
+# Private files, SDK files and builds that must never be committed
+*.key
+*.har
+*.pcap
+atak-gradle-takdev.jar
+*.apk
+*.aab
+
 # Build output
 build/
 **/app/build/
