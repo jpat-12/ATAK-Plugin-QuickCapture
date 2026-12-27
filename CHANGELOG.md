@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.6.1
+
+For ATAK-CIV 5.6, 5.7, 5.8 and 5.9, one APK for each. The features are the same as in 1.6.0.
+
+- **ATAK 5.8 and 5.9.** Both have their own folder, `ATAK5.8/` and `ATAK5.9/`.
+- Importing a project's icons uses ATAK's own import request. The class the plugin used before is gone since
+  ATAK 5.8, so the plugin could not be built for 5.8 or 5.9.
+- File names follow one format: `ATAK-Plugin-QuickCapture-1.6.1-ATAK-5.9-civ-release.apk`.
+
+**Not tested yet:** the list under 1.6.0 still applies, now for all four ATAK versions.
+
 ## 1.6.0
 
 For ATAK-CIV 5.6 and 5.7, one APK for each. Replaces 1.5.0 (ATAK 5.6) and 1.5.2 (ATAK 5.7).

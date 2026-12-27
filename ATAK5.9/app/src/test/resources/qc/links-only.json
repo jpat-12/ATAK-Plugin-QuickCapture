@@ -1,0 +1,14 @@
+{
+  "project": {
+    "templateGroups": [
+      {
+        "label": "Reference",
+        "templates": [
+          { "templateId": "sop", "type": "link", "displayInfo": { "label": "Field SOP" },
+            "urlInfo": { "url": "https://docs.example.invalid/sop.pdf" } },
+          { "templateId": "blank-link", "urlInfo": { "url": "" } }
+        ]
+      }
+    ]
+  }
+}
