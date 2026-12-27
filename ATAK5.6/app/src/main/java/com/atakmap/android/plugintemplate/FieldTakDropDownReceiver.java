@@ -31,7 +31,7 @@ import com.atakmap.android.cot.CotMapComponent;
 import com.atakmap.android.dropdown.DropDown.OnStateListener;
 import com.atakmap.android.ipc.AtakBroadcast;
 import com.atakmap.android.dropdown.DropDownReceiver;
-import com.atakmap.android.importfiles.sort.ImportUserIconSetSort;
+import com.atakmap.android.icons.IconsMapAdapter;
 import com.atakmap.android.maps.MapEvent;
 import com.atakmap.android.maps.MapEventDispatcher;
 import com.atakmap.android.maps.MapItem;
@@ -506,11 +506,11 @@ public class FieldTakDropDownReceiver extends DropDownReceiver implements OnStat
                         try (FileOutputStream fos = new FileOutputStream(zipFile)) {
                             fos.write(zipBytes);
                         }
-                        // Use ATAK's native iconset import pipeline — same code path as
-                        // the "Add Iconset" button in the Iconset Manager
-                        ImportUserIconSetSort importer =
-                                new ImportUserIconSetSort(getMapView().getContext(), false);
-                        importer.beginImport(zipFile);
+                        // ATAK's own import request, the same in 5.6 to 5.9. The class behind the
+                        // "Add Iconset" button (ImportUserIconSetSort) is gone since 5.8.
+                        AtakBroadcast.getInstance().sendBroadcast(
+                                new android.content.Intent(IconsMapAdapter.ADD_ICONSET)
+                                        .putExtra("filepath", zipFile.getAbsolutePath()));
                         AtakBroadcast.getInstance().sendBroadcast(
                                 new android.content.Intent("com.atakmap.app.REFRESH_ICONSET"));
                     } catch (Exception ignored) {}
