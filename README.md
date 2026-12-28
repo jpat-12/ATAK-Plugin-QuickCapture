@@ -6,7 +6,9 @@ Report what you see with one tap, from inside ATAK. This plugin loads an **ArcGI
 project (a set of big buttons such as "Fire hazard" or "Road blocked") into ATAK. Tap a button and
 your position, the time and your callsign are saved to your organization's ArcGIS map.
 
-![Project setup and capture buttons](screenshots/ProjectSetupAndProjectButtons.png)
+<img src="docs/images/project-setup.png" width="800" alt="A QuickCapture project open beside the ATAK map, with the project link at the top and colored buttons for fire hazard, road blocked, power line down and flooding">
+
+*Simulated: drawn from the plugin's real screen, with a made-up map and project.*
 
 **New to these tools?**
 
@@ -78,7 +80,9 @@ To remove the plugin, uninstall **QuickCapture** in Android's **Settings → App
 
 | Hazard placed on the map | Placing a point by hand | Point details |
 |---|---|---|
-| ![Hazard toast and icon](screenshots/HazardToastNotification&IconPlacement.png) | ![Manual drop](screenshots/ManualDrop-LongHold-ToastNotification.png) | ![Pop-up information](screenshots/PopUpInformation.png) |
+| ![A fire hazard icon on the map and the message Fire hazard captured](docs/images/hazard-captured.png) | ![The message Tap map to capture Fire hazard](docs/images/place-by-hand.png) | ![Pop-up information](screenshots/PopUpInformation.png) |
+
+The first two pictures are simulated, with a made-up map and data. The third is from a phone.
 
 ## What is supported
 
