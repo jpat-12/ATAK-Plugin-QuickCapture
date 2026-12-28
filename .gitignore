@@ -56,9 +56,8 @@ Desktop.ini
 *.swo
 *~
 
-# TAK devkit — local paths only
+# TAK devkit: comes from your own ATAK SDK
 *.aar
-!.takdev/aars/takdevlint.aar
 
 # ATAK SDK main.jar — 31 MB, sourced from ATAK-CIV-SDK locally; not committed
 main.jar
