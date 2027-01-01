@@ -1,6 +1,6 @@
 # QuickCapture for ATAK
 
-[![Version 1.6.2](https://img.shields.io/badge/Version-1.6.2-blue?style=for-the-badge)](https://github.com/jpat-12/ATAK-Plugin-QuickCapture/releases)
+[![Version 1.6.3](https://img.shields.io/badge/Version-1.6.3-blue?style=for-the-badge)](https://github.com/jpat-12/ATAK-Plugin-QuickCapture/releases)
 
 Report what you see with one tap, from inside ATAK. This plugin loads an **ArcGIS QuickCapture**
 project (a set of big buttons such as "Fire hazard" or "Road blocked") into ATAK. Tap a button and
@@ -81,7 +81,7 @@ The last project loads again by itself the next time you open the panel.
 | "This project is private" or "ArcGIS refused the access token" | Ask your ArcGIS administrator for a token. Tokens expire |
 | "Allow ATAK to use the camera" | Android **Settings → Apps → ATAK → Permissions → Camera** |
 | "Not sent, retry" on a button | Check the connection and tap the button. If it keeps failing, check that your account or the public may add records to that layer |
-| "The server didn't answer. It may have arrived" | Look on the map before you retry, or the report can be there twice |
+| "No answer from the server. It may have arrived" | Get everyone's reports from the gear page and look for it on the map. Then tap the button and choose **Send again** or **It arrived** |
 
 To remove the plugin, uninstall **QuickCapture** in Android's **Settings → Apps**.
 

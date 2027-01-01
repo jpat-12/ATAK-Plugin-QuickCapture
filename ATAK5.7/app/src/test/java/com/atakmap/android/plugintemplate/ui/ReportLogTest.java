@@ -67,4 +67,24 @@ public class ReportLogTest {
         assertEquals(0, log.failedCount());
         assertEquals(ReportLog.State.NONE, log.state("fire"));
     }
+
+    @Test public void oneReportCanBeForgottenAndTheRestStays() {
+        log.failed("fire", "may have arrived");
+        log.failed("fire", "never left");
+        assertEquals(Arrays.asList("may have arrived", "never left"), log.failedReports("fire"));
+        assertEquals("looking takes nothing out", 2, log.failedCount());
+
+        log.removeFailed("fire", "may have arrived");
+        assertEquals("Not sent, retry", log.text("fire", now));
+        assertEquals(Collections.singletonList("never left"), log.takeFailed("fire"));
+        assertEquals(Collections.emptyList(), log.failedReports("unknown button"));
+    }
+
+    @Test public void forgettingAReportKeepsThePhotoCountRight() {
+        log.sentWithoutPhotos("road", "photo missing", now);
+        log.failed("road", "never left");
+        assertEquals("2 not sent, retry", log.text("road", now));
+        log.removeFailed("road", "never left");
+        assertEquals("Retry photo", log.text("road", now));
+    }
 }

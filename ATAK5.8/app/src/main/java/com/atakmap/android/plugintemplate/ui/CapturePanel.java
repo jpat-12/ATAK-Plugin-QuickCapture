@@ -2,9 +2,14 @@ package com.atakmap.android.plugintemplate.ui;
 
 import android.content.Context;
 import android.graphics.Bitmap;
+import android.graphics.Rect;
+import android.os.Build;
 import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
+import android.view.ViewTreeObserver;
+import android.view.WindowInsets;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -51,6 +56,7 @@ public final class CapturePanel extends FrameLayout {
     private final Listener listener;
     private final Map<String, Plate> plates = new LinkedHashMap<>();
     private final Map<String, Bitmap> icons = new LinkedHashMap<>();
+    private final ViewTreeObserver.OnGlobalLayoutListener keyboardWatch = this::makeRoomForKeyboard;
     private Page page;
     private QuickCaptureProject homeProject;
     private View home;
@@ -69,6 +75,55 @@ public final class CapturePanel extends FrameLayout {
     @Override public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus) listener.onWindowBack();
+    }
+
+    // ── The keyboard ────────────────────────────────────────────────────────
+
+    @Override protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        getViewTreeObserver().addOnGlobalLayoutListener(keyboardWatch);
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        getViewTreeObserver().removeOnGlobalLayoutListener(keyboardWatch);
+        setPadding(0, 0, 0, 0);
+        super.onDetachedFromWindow();
+    }
+
+    /**
+     * ATAK keeps its window at full size behind the keyboard, which would hide the button at the
+     * bottom of a page. So the page ends where the keyboard starts, and gives up its title bar
+     * when little room is left, as with the phone sideways.
+     */
+    private void makeRoomForKeyboard() {
+        int covered = coveredByKeyboard();
+        if (covered != getPaddingBottom()) setPadding(0, 0, 0, covered);
+        View shown = getChildAt(0);
+        if (!(shown instanceof LinearLayout)) return;
+        boolean tight = covered > 0 && getHeight() - covered < look.dp(230);
+        View bar = ((LinearLayout) shown).getChildAt(0);
+        if (bar != null) bar.setVisibility(tight ? GONE : VISIBLE);
+    }
+
+    private int coveredByKeyboard() {
+        View root = getRootView();
+        Rect visible = new Rect();
+        getWindowVisibleDisplayFrame(visible);
+        if (!(root instanceof ViewGroup) || visible.isEmpty()) return 0;
+        int[] onScreen = new int[2];
+        int[] inWindow = new int[2];
+        getLocationOnScreen(onScreen);
+        getLocationInWindow(inWindow);
+        int keyboardTop = visible.bottom - (onScreen[1] - inWindow[1]);
+        if (Build.VERSION.SDK_INT >= 30 && getRootWindowInsets() != null) {
+            keyboardTop = Math.min(keyboardTop, root.getHeight()
+                    - getRootWindowInsets().getInsets(WindowInsets.Type.ime()).bottom);
+        }
+        // Measured from the root, because Android may have shifted the window for the keyboard.
+        Rect mine = new Rect(0, 0, getWidth(), getHeight());
+        ((ViewGroup) root).offsetDescendantRectToMyCoords(this, mine);
+        int covered = Math.min(getHeight(), mine.bottom - keyboardTop);
+        return covered < look.dp(100) ? 0 : covered;   // less is a system bar, not a keyboard
     }
 
     public Page page() {
