@@ -1,0 +1,5 @@
+{
+  "dataSources": [
+    { "dataSourceId": "survey", "url": "https://services.example.invalid/arcgis/rest/services/Survey/FeatureServer/0" }
+  ]
+}

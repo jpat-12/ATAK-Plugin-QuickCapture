@@ -1,6 +1,14 @@
+# Private files, SDK files and builds that must never be committed
+*.key
+*.har
+*.pcap
+atak-gradle-takdev.jar
+*.apk
+*.aab
+
 # Build output
 build/
-app/build/
+**/app/build/
 **/build/
 dist/
 
@@ -36,7 +44,7 @@ token.json
 secrets.properties
 
 # Generated source
-app/src/main/gen/
+**/app/src/main/gen/
 
 # ProGuard mapping (keep if you need crash symbolication; gitignore if not)
 app/build/proguard-civ-debug-mapping.txt
@@ -48,13 +56,12 @@ Desktop.ini
 *.swo
 *~
 
-# TAK devkit — local paths only
+# TAK devkit: comes from your own ATAK SDK
 *.aar
-!.takdev/aars/takdevlint.aar
 
 # ATAK SDK main.jar — 31 MB, sourced from ATAK-CIV-SDK locally; not committed
 main.jar
-app/libs/main.jar
+**/app/libs/main.jar
 
 # Logs
 *.log

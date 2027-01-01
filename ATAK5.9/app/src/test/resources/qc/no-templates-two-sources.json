@@ -1,0 +1,8 @@
+{
+  "project": {
+    "dataSources": [
+      { "dataSourceId": "a", "url": "https://services.example.invalid/arcgis/rest/services/A/FeatureServer/0" },
+      { "dataSourceId": "b", "url": "https://services.example.invalid/arcgis/rest/services/B/FeatureServer/0" }
+    ]
+  }
+}
