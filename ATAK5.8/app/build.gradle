@@ -8,7 +8,7 @@
 
 buildscript {
 
-    ext.PLUGIN_VERSION = "1.6.1"
+    ext.PLUGIN_VERSION = "1.6.2"
 
     def takdevVersion = '3.+'
 
@@ -289,8 +289,8 @@ afterEvaluate {
     } catch (Exception ignored) { }
 }
 
-// versionCode = MAJOR*1_000_000 + MINOR*10_000 + PATCH*100 + ATAK minor, so 1.6.1 is 1060106 for ATAK 5.6
-// and 1060109 for ATAK 5.9. Never hand-edit it: it rises with PLUGIN_VERSION.
+// versionCode = MAJOR*1_000_000 + MINOR*10_000 + PATCH*100 + ATAK minor, so 1.6.2 is 1060206 for ATAK 5.6
+// and 1060209 for ATAK 5.9. Never hand-edit it: it rises with PLUGIN_VERSION.
 def derivedVersionCode() {
     def v = PLUGIN_VERSION.tokenize('.')
     def atakMinor = ATAK_VERSION.tokenize('.')[1] as int
