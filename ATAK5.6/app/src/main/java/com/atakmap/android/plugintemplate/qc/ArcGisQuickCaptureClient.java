@@ -186,7 +186,7 @@ public final class ArcGisQuickCaptureClient {
         if (cached != null) return cached;
         try {
             // POST so the token stays out of the URL, the same as addFeatures.
-            JSONObject json = new JSONObject(post(url, "f=json" + token(token)));
+            JSONObject json = new JSONObject(post(url, "f=json" + token(tokenFor(url, token))));
             failOnArcGisError(json);
             boolean has = json.optBoolean("hasAttachments", false);
             attachmentSupport.put(url, has);
@@ -203,12 +203,14 @@ public final class ArcGisQuickCaptureClient {
         String boundary = "----QuickCapture" + Long.toHexString(System.nanoTime());
         java.util.Map<String, String> fields = new java.util.LinkedHashMap<>();
         fields.put("f", "json");
-        if (token != null && !token.isEmpty()) fields.put("token", token);
+        String endpoint = normalizeLayer(layerUrl) + "/" + objectId + "/addAttachment";
+        String photoToken = tokenFor(endpoint, token);
+        if (photoToken != null) fields.put("token", photoToken);
         byte[] body = multipartBody(boundary, fields, "attachment", jpeg.getName(),
                 "image/jpeg", data);
 
-        HttpURLConnection connection = open(
-                normalizeLayer(layerUrl) + "/" + objectId + "/addAttachment", "POST");
+        HttpURLConnection connection = open(endpoint, "POST");
+        connection.setInstanceFollowRedirects(false);   // the body may carry the token
         connection.setDoOutput(true);
         connection.setReadTimeout(TIMEOUT * 3);   // photos are big on a weak link
         connection.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary);
