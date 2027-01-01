@@ -22,7 +22,7 @@ import java.util.List;
 /** The photo steps must not hand the ArcGIS token to a server it may not go to. */
 public class PhotoTokenTest {
 
-    private static final String TOKEN = "made-up-token";
+    private static final String MADE_UP = "never-send-this";
 
     private final List<String> bodies = Collections.synchronizedList(new ArrayList<>());
     private HttpServer server;
@@ -49,21 +49,21 @@ public class PhotoTokenTest {
     }
 
     @Test public void photoSupportCheckKeepsTheToken() {
-        assertEquals(Boolean.TRUE, new ArcGisQuickCaptureClient().attachmentSupport(layer, TOKEN));
+        assertEquals(Boolean.TRUE, new ArcGisQuickCaptureClient().attachmentSupport(layer, MADE_UP));
         assertEquals(1, bodies.size());
-        assertFalse(bodies.get(0).contains(TOKEN));
+        assertFalse(bodies.get(0).contains(MADE_UP));
     }
 
     @Test public void photoUploadKeepsTheToken() throws Exception {
         File photo = File.createTempFile("qc-test", ".jpg");
         Files.write(photo.toPath(), new byte[]{1, 2, 3});
         try {
-            new ArcGisQuickCaptureClient().addAttachment(layer, TOKEN, 7, photo);
+            new ArcGisQuickCaptureClient().addAttachment(layer, MADE_UP, 7, photo);
         } finally {
             assertTrue(photo.delete());
         }
         assertEquals(1, bodies.size());
         assertTrue(bodies.get(0).contains("/FeatureServer/0/7/addAttachment"));
-        assertFalse(bodies.get(0).contains(TOKEN));
+        assertFalse(bodies.get(0).contains(MADE_UP));
     }
 }
