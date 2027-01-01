@@ -115,6 +115,15 @@ public final class ReportForm extends LinearLayout {
         fillFooter();
     }
 
+    /** Whether leaving the page would lose an answer or a photo. */
+    public boolean isStarted() {
+        if (photoCount > 0 || !picks.isEmpty()) return true;
+        for (EditText edit : edits.values()) {
+            if (!edit.getText().toString().trim().isEmpty()) return true;
+        }
+        return false;
+    }
+
     private void addQuestion(LinearLayout body, QuickCaptureProject.UserInput input) {
         TextView label = look.text(labelFor(input), 17, Look.TEXT, look.semiBold);
         labels.put(input.id, label);

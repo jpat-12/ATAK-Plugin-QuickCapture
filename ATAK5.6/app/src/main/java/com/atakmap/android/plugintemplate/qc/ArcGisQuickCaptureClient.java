@@ -363,7 +363,7 @@ public final class ArcGisQuickCaptureClient {
         }
     }
 
-    private String normalizeLayer(String url) {
+    static String normalizeLayer(String url) {
         String result = url.replaceAll("/+$", "");
         return result.toLowerCase(Locale.US).endsWith("featureserver") ? result + "/0" : result;
     }

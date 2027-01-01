@@ -80,6 +80,66 @@ public final class QuickCaptureProject {
         return url;
     }
 
+    /** One name for a layer, however the project writes its address. */
+    public static String layerKey(String layerUrl) {
+        return ArcGisQuickCaptureClient.normalizeLayer(layerUrl);
+    }
+
+    /**
+     * Which button made a report that was read back from a layer, or null if that can't be told.
+     * Several buttons often share one layer and differ only in the fixed values they fill in, so
+     * those are compared. A wrong name on the map is worse than none: a tie gives null.
+     */
+    public Template templateFor(String layerUrl, JSONObject attributes) {
+        Map<String, Object> saved = new LinkedHashMap<>();
+        for (java.util.Iterator<String> keys = attributes.keys(); keys.hasNext(); ) {
+            String key = keys.next();
+            saved.put(key.toLowerCase(Locale.US), attributes.opt(key));
+        }
+        String layer = layerKey(layerUrl);
+        List<Template> onLayer = new ArrayList<>();
+        for (Template template : templates) {
+            if (hasCaptureTarget(template)
+                    && layer.equals(layerKey(dataSources.get(template.dataSourceId)))) onLayer.add(template);
+        }
+        if (onLayer.size() == 1) return onLayer.get(0);
+        Template best = null;
+        int bestCount = -1;
+        for (Template template : onLayer) {
+            int count = fixedValuesIn(template, saved);
+            if (count < 0) continue;
+            if (count == bestCount) {
+                best = null;
+            } else if (count > bestCount) {
+                best = template;
+                bestCount = count;
+            }
+        }
+        return best;
+    }
+
+    /** How many of the button's fixed values the report has, or -1 if one of them differs. */
+    private static int fixedValuesIn(Template template, Map<String, Object> saved) {
+        int count = 0;
+        for (Map.Entry<String, Object> field : template.fields.entrySet()) {
+            Object fixed = field.getValue();
+            if (fixed == null || fixed == JSONObject.NULL || String.valueOf(fixed).contains("${")) continue;
+            if (!sameValue(fixed, saved.get(field.getKey().toLowerCase(Locale.US)))) return -1;
+            count++;
+        }
+        return count;
+    }
+
+    private static boolean sameValue(Object fixed, Object saved) {
+        if (saved == null || saved == JSONObject.NULL) return false;
+        if (String.valueOf(fixed).equals(String.valueOf(saved))) return true;
+        try {   // 1 and 1.0, or "1" in the project for a number field
+            return Double.parseDouble(String.valueOf(fixed)) == Double.parseDouble(String.valueOf(saved));
+        } catch (NumberFormatException e) {
+            return false;
+        }
+    }
+
     public boolean hasCaptureTarget(Template template) {
         String url = dataSources.get(template.dataSourceId);
         return url != null && !url.isEmpty();

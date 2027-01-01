@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.6.3
+
+For ATAK-CIV 5.6, 5.7, 5.8 and 5.9, one APK for each. Fixes what the phone test of 1.6.2 found. 1.6.2 was not released.
+
+- **No silent second copy.** When the server takes a report but never answers, the retry now asks first, because the
+  report may have arrived. Before, one tap could save it twice.
+- **Reports keep their own name on the map.** With several buttons on one layer, every report was drawn again under the
+  name and color of the button used last. Each report is now drawn once, under the button that made it. If the plugin
+  can't tell which button that was, it says "QC: Report" in gray.
+- **The keyboard no longer covers "Open project" and "Send report".**
+- **Going back from a report asks first** when that would delete answers or photos.
+
+**Tested on a phone**
+
+- 1.6.2 on a Pixel 7a with ATAK 5.9, against a made-up server: reports, a spot on the map, questions, camera, photo
+  retry and the token question. The four fixes above have not been on a phone yet.
+
 ## 1.6.2
 
 For ATAK-CIV 5.6, 5.7, 5.8 and 5.9, one APK for each.

@@ -28,8 +28,8 @@ public final class ReportLog<T> {
         int sending;
         long sentAt;
         final List<T> failed = new ArrayList<>();
-        /** How many of those did arrive, and only miss their photos. */
-        int photosOnly;
+        /** Those of them that did arrive, and only miss their photos. */
+        final List<T> photosOnly = new ArrayList<>();
     }
 
     private final Map<String, Entry<T>> entries = new HashMap<>();
@@ -66,18 +66,32 @@ public final class ReportLog<T> {
     public void sentWithoutPhotos(String id, T report, long now) {
         sent(id, now);
         entry(id).failed.add(report);
-        entry(id).photosOnly++;
+        entry(id).photosOnly.add(report);
     }
 
     /** A retry of only the photos failed again. */
     public void photosFailed(String id, T report) {
         failed(id, report);
-        entry(id).photosOnly++;
+        entry(id).photosOnly.add(report);
     }
 
     public boolean hasFailed(String id) {
         Entry<T> e = entries.get(id);
         return e != null && !e.failed.isEmpty();
+    }
+
+    /** The failed reports of one button, which stay in the list. */
+    public List<T> failedReports(String id) {
+        Entry<T> e = entries.get(id);
+        return e == null ? Collections.emptyList() : new ArrayList<>(e.failed);
+    }
+
+    /** Forget one failed report. */
+    public void removeFailed(String id, T report) {
+        Entry<T> e = entries.get(id);
+        if (e == null) return;
+        e.failed.remove(report);
+        e.photosOnly.remove(report);
     }
 
     /** Take the failed reports of one button out of the list, to send or to delete them. */
@@ -86,7 +100,7 @@ public final class ReportLog<T> {
         if (e == null || e.failed.isEmpty()) return Collections.emptyList();
         List<T> taken = new ArrayList<>(e.failed);
         e.failed.clear();
-        e.photosOnly = 0;
+        e.photosOnly.clear();
         return taken;
     }
 
@@ -127,7 +141,7 @@ public final class ReportLog<T> {
             case SENDING:
                 return "Sending";
             case FAILED:
-                if (e.photosOnly == e.failed.size()) return "Retry photo";
+                if (e.photosOnly.size() == e.failed.size()) return "Retry photo";
                 return e.failed.size() == 1
                         ? "Not sent, retry" : e.failed.size() + " not sent, retry";
             case SENT:

@@ -6,6 +6,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
+import android.graphics.Color;
 import android.net.Uri;
 import android.view.Gravity;
 import android.view.View;
@@ -55,6 +56,7 @@ import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -90,8 +92,8 @@ public class FieldTakDropDownReceiver extends DropDownReceiver
     private QuickCaptureProject project;
     private final Map<String, Object> projectInputValues = new LinkedHashMap<>();
     private final Map<String, Marker> layerMarkers = new LinkedHashMap<>();
-    /** templateId → CoT UID of the immediate-feedback temp marker */
-    private final Map<String, String> tempMarkerUids = new LinkedHashMap<>();
+    /** Our own markers whose report got no id back: CoT UID → layer. Gone once the layer is read. */
+    private final Map<String, String> tempMarkerLayers = new LinkedHashMap<>();
     /** CoT UID → ArcGIS OBJECTID, for syncing edits back to the feature layer */
     private final Map<String, Long> markerObjectIds = new LinkedHashMap<>();
     /** CoT UID → feature layer URL, so we know which layer to update */
@@ -122,6 +124,8 @@ public class FieldTakDropDownReceiver extends DropDownReceiver
         final List<File> photos;
         /** Set once ArcGIS has the report, so a retry sends only the photos. */
         boolean arrived;
+        /** The server took the connection but never answered: it may have saved the report. */
+        boolean mayHaveArrived;
         long objectId = -1;
 
         Report(QuickCaptureProject project, QuickCaptureProject.Template template, GeoPoint point,
@@ -300,9 +304,24 @@ public class FieldTakDropDownReceiver extends DropDownReceiver
                 onGear();
                 break;
             default:
-                leaveForm();
-                showCurrent();
+                leaveReport();
         }
+    }
+
+    /** Back from a report's page. Asks first when that would lose answers or a photo. */
+    private void leaveReport() {
+        final ReportForm open = form;
+        if (open == null || !open.isStarted()) {
+            leaveForm();
+            showCurrent();
+            return;
+        }
+        confirm("Leave this report?", "It wasn't sent. Your answers and photos will be deleted.",
+                "Leave", () -> {
+                    if (form != open) return;
+                    leaveForm();
+                    showCurrent();
+                });
     }
 
     /** ATAK's back button goes back a page, and closes the pane on a page without an arrow. */
@@ -632,8 +651,44 @@ public class FieldTakDropDownReceiver extends DropDownReceiver
     }
 
     private void retry(QuickCaptureProject.Template template) {
+        List<Report> unsure = new ArrayList<>();
+        for (Report report : log.failedReports(template.id)) {
+            if (report.mayHaveArrived && !report.arrived) unsure.add(report);
+        }
+        if (unsure.isEmpty()) sendAgain(template); else askBeforeSecondCopy(template, unsure);
+    }
+
+    private void sendAgain(QuickCaptureProject.Template template) {
         for (Report report : log.takeFailed(template.id)) deliver(report);
         refreshPlates();
+    }
+
+    /**
+     * ArcGIS has no safe way to send the same report twice on every layer, and guessing from the
+     * map's reports could drop a real one. So the person who can look at the map decides.
+     */
+    private void askBeforeSecondCopy(QuickCaptureProject.Template template, List<Report> unsure) {
+        final QuickCaptureProject asked = project;
+        boolean photos = false;
+        for (Report report : unsure) photos |= !report.photos.isEmpty();
+        new AlertDialog.Builder(getMapView().getContext())
+                .setTitle("Send " + template.label + " again?")
+                .setMessage("The server didn't answer last time, so it may already have "
+                        + (unsure.size() == 1 ? "this report" : unsure.size() + " of these reports")
+                        + ". Sending again could save it twice.\n\n"
+                        + "To check, open the gear and get everyone's reports."
+                        + (photos ? "\n\nIts photo is only on this phone. \"It arrived\" deletes it." : ""))
+                .setPositiveButton("Send again", (dialog, which) -> {
+                    if (project == asked) sendAgain(template);
+                })
+                .setNegativeButton("It arrived", (dialog, which) -> {
+                    if (project != asked) return;
+                    for (Report report : unsure) log.removeFailed(template.id, report);
+                    deleteReports(unsure);
+                    refreshPlates();
+                })
+                .setNeutralButton("Cancel", null)
+                .show();
     }
 
     private void deliver(Report report) {
@@ -658,7 +713,7 @@ public class FieldTakDropDownReceiver extends DropDownReceiver
                 final List<ArcGisQuickCaptureClient.FeatureRecord> records =
                         client.queryFeatures(report.layerUrl, tokenToUse);
                 getMapView().post(() -> {
-                    if (project == report.project) updateLayerMarkers(report.template, records);
+                    if (project == report.project) updateLayerMarkers(report.layerUrl, records);
                 });
             } catch (Exception ignored) {}
         });
@@ -689,10 +744,12 @@ public class FieldTakDropDownReceiver extends DropDownReceiver
             toast(label + " wasn't sent, and its project is no longer open.");
             return;
         }
+        boolean unsure = mayHaveArrived(e);
+        if (unsure) report.mayHaveArrived = true;   // stays set: a later failure proves nothing
         log.failed(report.template.id, report);
         refreshPlates();
-        if (mayHaveArrived(e)) {
-            toast(label + ": the server didn't answer. It may have arrived, so check the map before you retry.");
+        if (unsure) {
+            toast(label + ": no answer from the server. It may have arrived.");
         } else if (e instanceof IOException) {
             toast(label + " wasn't sent: no connection. Tap the button to try again.");
         } else {
@@ -798,18 +855,14 @@ public class FieldTakDropDownReceiver extends DropDownReceiver
 
     private void dropMarker(QuickCaptureProject.Template template, GeoPoint point,
                              long objectId, String layerUrl) {
-        // Replace any previous temp marker for this template
-        String oldUid = tempMarkerUids.remove(template.id);
-        if (oldUid != null) {
-            markerObjectIds.remove(oldUid);
-            markerLayerUrls.remove(oldUid);
-            dispatchCotDelete(oldUid);
-        }
         try {
-            String uid = "qc-" + UUID.randomUUID();
-            tempMarkerUids.put(template.id, uid);
-            if (objectId >= 0) markerObjectIds.put(uid, objectId);
-            if (layerUrl != null) markerLayerUrls.put(uid, layerUrl);
+            String uid = objectId >= 0 ? ownMarkerUid(layerId(layerUrl), objectId) : "qc-" + UUID.randomUUID();
+            if (objectId >= 0) {
+                markerObjectIds.put(uid, objectId);
+                markerLayerUrls.put(uid, layerUrl);
+            } else {
+                tempMarkerLayers.put(uid, QuickCaptureProject.layerKey(layerUrl));
+            }
 
             CoordinatedTime now = new CoordinatedTime();
             // Stale after 5 hours — long enough to survive a session
@@ -867,33 +920,31 @@ public class FieldTakDropDownReceiver extends DropDownReceiver
         } catch (Exception ignored) {}
     }
 
-    private void dispatchCotDelete(String uid) {
-        try {
-            CoordinatedTime now = new CoordinatedTime();
-            CotEvent event = new CotEvent();
-            event.setUID(uid);
-            event.setType("t-x-d-d");
-            event.setHow("m-g");
-            event.setTime(now);
-            event.setStart(now);
-            event.setStale(now);
-            event.setPoint(new CotPoint(0, 0, 0, CotPoint.UNKNOWN, CotPoint.UNKNOWN));
-            event.setDetail(new CotDetail());
-            CotMapComponent.getInstance().getInternalDispatcher().dispatch(event, null);
-        } catch (Exception ignored) {}
+    /** The same for the same report after ATAK restarts, so it isn't drawn a second time. */
+    private static String ownMarkerUid(String layerId, long objectId) {
+        return "qc-" + layerId + "-" + objectId;
     }
 
-    private void updateLayerMarkers(QuickCaptureProject.Template template,
-                                     List<ArcGisQuickCaptureClient.FeatureRecord> records) {
-        // Sync confirmed — replace the temporary immediate-feedback marker
-        String tempUid = tempMarkerUids.remove(template.id);
-        if (tempUid != null) {
-            markerObjectIds.remove(tempUid);
-            markerLayerUrls.remove(tempUid);
-            dispatchCotDelete(tempUid);
+    private static String layerId(String layerUrl) {
+        return extractIconsetUid(QuickCaptureProject.layerKey(layerUrl), null);
+    }
+
+    /**
+     * Show a layer's reports, each once and under the button that made it. Several buttons can
+     * share a layer. A report this phone sent keeps the marker it already has.
+     */
+    private void updateLayerMarkers(String layerUrl,
+                                    List<ArcGisQuickCaptureClient.FeatureRecord> records) {
+        String layer = QuickCaptureProject.layerKey(layerUrl);
+        for (Iterator<Map.Entry<String, String>> it = tempMarkerLayers.entrySet().iterator(); it.hasNext(); ) {
+            Map.Entry<String, String> temp = it.next();
+            if (!layer.equals(temp.getValue())) continue;
+            MapItem item = getMapView().getRootGroup().deepFindUID(temp.getKey());
+            if (item != null) item.removeFromGroup();
+            it.remove();
         }
-        // Remove stale synced markers for this template's layer
-        String prefix = "qcl-" + template.id + "-";
+        String id = layerId(layerUrl);
+        String prefix = "qcl-" + id + "-";
         List<String> stale = new ArrayList<>();
         for (String uid : layerMarkers.keySet()) {
             if (uid.startsWith(prefix)) stale.add(uid);
@@ -902,22 +953,38 @@ public class FieldTakDropDownReceiver extends DropDownReceiver
             Marker m = layerMarkers.remove(uid);
             if (m != null) getMapView().getRootGroup().removeItem(m);
         }
-        // Place fresh markers from the server
-        int color = PlateColor.parse(template.color);
         for (int i = 0; i < records.size(); i++) {
             ArcGisQuickCaptureClient.FeatureRecord rec = records.get(i);
+            GeoPoint point = new GeoPoint(rec.lat, rec.lon);
+            if (rec.objectId >= 0) {
+                String ownUid = ownMarkerUid(id, rec.objectId);
+                MapItem own = getMapView().getRootGroup().deepFindUID(ownUid);
+                if (own instanceof Marker) {
+                    GeoPoint shown = ((Marker) own).getPoint();
+                    // Moved in ArcGIS or on another phone. Otherwise keep the point and its height.
+                    if (Math.abs(shown.getLatitude() - rec.lat) > 1e-6
+                            || Math.abs(shown.getLongitude() - rec.lon) > 1e-6) {
+                        ((Marker) own).setPoint(point);
+                    }
+                    markerObjectIds.put(ownUid, rec.objectId);
+                    markerLayerUrls.put(ownUid, layerUrl);
+                    continue;
+                }
+            }
+            QuickCaptureProject.Template template = project.templateFor(layerUrl, rec.attributes);
+            String name = "QC: " + (template == null ? "Report" : template.label);
             String uid = prefix + (rec.objectId >= 0 ? rec.objectId : i);
             try {
-                GeoPoint point = new GeoPoint(rec.lat, rec.lon);
                 Marker m = new Marker(point, uid);
                 m.setType("a-f-G-U-C");
-                m.setTitle("QC: " + template.label);
-                m.setMetaString("callsign", "QC: " + template.label);
-                m.setMetaInteger("color", color);
+                m.setTitle(name);
+                m.setMetaString("callsign", name);
+                m.setMetaInteger("color", template == null
+                        ? Color.LTGRAY : PlateColor.parse(template.color));
                 m.setMetaString("remarks", "Synced from Feature Layer"
                         + (rec.objectId >= 0 ? " #" + rec.objectId : ""));
                 m.setMetaBoolean("removable", false);
-                applyTemplateIcon(m, template);
+                if (template != null) applyTemplateIcon(m, template);
                 getMapView().getRootGroup().addItem(m);
                 layerMarkers.put(uid, m);
             } catch (Exception ignored) {}
@@ -930,16 +997,21 @@ public class FieldTakDropDownReceiver extends DropDownReceiver
         showCurrent();
         if (panel.page() == CapturePanel.Page.HOME) panel.setNote("Getting reports");
         worker.execute(() -> {
-            int asked = 0;
-            int answered = 0;
+            // Once per layer, however many buttons report to it.
+            Map<String, String> layers = new LinkedHashMap<>();
             for (QuickCaptureProject.Template template : active.templates) {
-                if (active.isReferenceLink(template)) continue;
-                asked++;
+                if (!active.hasCaptureTarget(template)) continue;
+                String url = active.dataSources.get(template.dataSourceId);
+                layers.put(QuickCaptureProject.layerKey(url), url);
+            }
+            int asked = layers.size();
+            int answered = 0;
+            for (String url : layers.values()) {
                 try {
                     final List<ArcGisQuickCaptureClient.FeatureRecord> records =
-                            client.queryFeatures(active.urlFor(template), token);
+                            client.queryFeatures(url, token);
                     getMapView().post(() -> {
-                        if (project == active) updateLayerMarkers(template, records);
+                        if (project == active) updateLayerMarkers(url, records);
                     });
                     answered++;
                 } catch (Exception ignored) {}
@@ -984,8 +1056,7 @@ public class FieldTakDropDownReceiver extends DropDownReceiver
         tokenDeclinedHosts.clear();
         for (Marker m : layerMarkers.values()) getMapView().getRootGroup().removeItem(m);
         layerMarkers.clear();
-        for (String uid : tempMarkerUids.values()) dispatchCotDelete(uid);
-        tempMarkerUids.clear();
+        tempMarkerLayers.clear();
         markerObjectIds.clear();
         markerLayerUrls.clear();
         templateIconUris.clear();
