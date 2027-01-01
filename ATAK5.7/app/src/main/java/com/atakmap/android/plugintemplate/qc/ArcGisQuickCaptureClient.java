@@ -170,25 +170,30 @@ public final class ArcGisQuickCaptureClient {
     private final java.util.Map<String, Boolean> attachmentSupport =
             new java.util.concurrent.ConcurrentHashMap<>();
 
+    /** The answer {@link #attachmentSupport} already has for this layer, or null. */
+    public Boolean knownAttachmentSupport(String layerUrl) {
+        return attachmentSupport.get(normalizeLayer(layerUrl));
+    }
+
     /**
-     * Whether the layer stores attachments ({@code hasAttachments} in its layer JSON).
-     * Cached per layer for the session. A layer whose JSON can't be read counts as "no".
+     * Whether the layer stores attachments ({@code hasAttachments} in its layer JSON), or null
+     * when that can't be found out now, such as without a connection. Only a real answer is
+     * remembered for the session.
      */
-    public boolean layerAcceptsAttachments(String layerUrl, String token) {
+    public Boolean attachmentSupport(String layerUrl, String token) {
         String url = normalizeLayer(layerUrl);
         Boolean cached = attachmentSupport.get(url);
         if (cached != null) return cached;
-        boolean has;
         try {
             // POST so the token stays out of the URL, the same as addFeatures.
-            JSONObject json = new JSONObject(post(url, "f=json" + token(token)));
+            JSONObject json = new JSONObject(post(url, "f=json" + token(tokenFor(url, token))));
             failOnArcGisError(json);
-            has = json.optBoolean("hasAttachments", false);
+            boolean has = json.optBoolean("hasAttachments", false);
             attachmentSupport.put(url, has);
+            return has;
         } catch (Exception e) {
-            has = false;   // not cached: a network blip shouldn't stick for the session
+            return null;
         }
-        return has;
     }
 
     /** Upload one JPEG as an attachment of feature {@code objectId}. */
@@ -198,12 +203,14 @@ public final class ArcGisQuickCaptureClient {
         String boundary = "----QuickCapture" + Long.toHexString(System.nanoTime());
         java.util.Map<String, String> fields = new java.util.LinkedHashMap<>();
         fields.put("f", "json");
-        if (token != null && !token.isEmpty()) fields.put("token", token);
+        String endpoint = normalizeLayer(layerUrl) + "/" + objectId + "/addAttachment";
+        String photoToken = tokenFor(endpoint, token);
+        if (photoToken != null) fields.put("token", photoToken);
         byte[] body = multipartBody(boundary, fields, "attachment", jpeg.getName(),
                 "image/jpeg", data);
 
-        HttpURLConnection connection = open(
-                normalizeLayer(layerUrl) + "/" + objectId + "/addAttachment", "POST");
+        HttpURLConnection connection = open(endpoint, "POST");
+        connection.setInstanceFollowRedirects(false);   // the body may carry the token
         connection.setDoOutput(true);
         connection.setReadTimeout(TIMEOUT * 3);   // photos are big on a weak link
         connection.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary);

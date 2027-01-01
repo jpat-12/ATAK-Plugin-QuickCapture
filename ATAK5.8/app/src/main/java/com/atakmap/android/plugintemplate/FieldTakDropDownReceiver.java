@@ -1,32 +1,18 @@
 package com.atakmap.android.plugintemplate;
 
+import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.graphics.Bitmap;
 import android.net.Uri;
-import android.content.res.ColorStateList;
-import android.graphics.Color;
-import android.graphics.Typeface;
-import android.graphics.drawable.BitmapDrawable;
-import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.RippleDrawable;
-import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.ArrayAdapter;
-import android.widget.Button;
-import android.widget.EditText;
 import android.widget.FrameLayout;
-import android.widget.GridLayout;
-import android.widget.LinearLayout;
-import android.widget.ScrollView;
-import android.widget.Spinner;
-import android.widget.TextView;
 import android.widget.Toast;
 
-import com.atak.plugins.impl.PluginLayoutInflater;
 import com.atakmap.android.cot.CotMapComponent;
 import com.atakmap.android.dropdown.DropDown.OnStateListener;
 import com.atakmap.android.ipc.AtakBroadcast;
@@ -37,10 +23,13 @@ import com.atakmap.android.maps.MapEventDispatcher;
 import com.atakmap.android.maps.MapItem;
 import com.atakmap.android.maps.MapView;
 import com.atakmap.android.maps.Marker;
-import com.atakmap.android.quickcapture.plugin.R;
 import com.atakmap.android.plugintemplate.qc.ArcGisQuickCaptureClient;
 import com.atakmap.android.plugintemplate.qc.PhotoRule;
 import com.atakmap.android.plugintemplate.qc.QuickCaptureProject;
+import com.atakmap.android.plugintemplate.ui.CapturePanel;
+import com.atakmap.android.plugintemplate.ui.PlateColor;
+import com.atakmap.android.plugintemplate.ui.ReportForm;
+import com.atakmap.android.plugintemplate.ui.ReportLog;
 import com.atakmap.coremap.cot.event.CotDetail;
 import com.atakmap.coremap.cot.event.CotEvent;
 import com.atakmap.coremap.cot.event.CotPoint;
@@ -51,6 +40,11 @@ import com.atakmap.coremap.maps.time.CoordinatedTime;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.IOException;
+import java.net.ConnectException;
+import java.net.NoRouteToHostException;
+import java.net.SocketTimeoutException;
+import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -75,11 +69,11 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-public class FieldTakDropDownReceiver extends DropDownReceiver implements OnStateListener {
+public class FieldTakDropDownReceiver extends DropDownReceiver
+        implements OnStateListener, CapturePanel.Listener {
     public static final String SHOW = "com.atakmap.android.quickcapture.SHOW_PLUGIN";
 
     private final Context pluginContext;
-    private final View root;
     private final ArcGisQuickCaptureClient client = new ArcGisQuickCaptureClient();
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     /** Pref holding hosts outside ArcGIS Online that the user allowed to receive the token. */
@@ -87,16 +81,12 @@ public class FieldTakDropDownReceiver extends DropDownReceiver implements OnStat
     /** Hosts the user declined this session, so a sync loop doesn't ask again for each layer. */
     private final Set<String> tokenDeclinedHosts = ConcurrentHashMap.newKeySet();
     private final ExecutorService iconWorker = Executors.newSingleThreadExecutor();
-    private final LinearLayout projectArea;
-    private final LinearLayout setupContent;
-    private final TextView setupToggle;
-    private final TextView setupLabel;
-    private final EditText linkEdit;
-    private final EditText tokenEdit;
-    private final TextView title;
-    private final TextView status;
-    private final TextView qcCount;
-    private int captureCount = 0;
+    private final CapturePanel panel;
+    /** The ArcGIS token of the open project ("" for none). Read by the worker threads. */
+    private volatile String token = "";
+    /** What was last asked to open, for "Try again" and for the link page. */
+    private String triedSource = "";
+    private String triedToken = "";
     private QuickCaptureProject project;
     private final Map<String, Object> projectInputValues = new LinkedHashMap<>();
     private final Map<String, Marker> layerMarkers = new LinkedHashMap<>();
@@ -107,34 +97,48 @@ public class FieldTakDropDownReceiver extends DropDownReceiver implements OnStat
     /** CoT UID → feature layer URL, so we know which layer to update */
     private final Map<String, String> markerLayerUrls = new LinkedHashMap<>();
     private MapEventDispatcher.MapEventDispatchListener dragSyncListener;
-    private final Map<String, View> checkmarks = new LinkedHashMap<>();
     private final Map<String, String> templateIconUris = new LinkedHashMap<>();
     private String projectIconsetUid = null;
     private final Map<String, byte[]> iconsetPngBytes = new LinkedHashMap<>();  // filename → PNG
     private final Map<String, String> templateFilenames = new LinkedHashMap<>(); // templateId → filename
-    private QuickCaptureProject.Template pendingTemplate;
-    private Map<String, Object> pendingInputs;
+    /** The open project's icons as an ATAK iconset, once they are downloaded. */
+    private byte[] iconsetZip;
+    private final ReportLog<Report> log = new ReportLog<>();
+    private boolean projectQuestionsAnswered;
+    private boolean spotOnMap;
+    private ReportForm form;
+    private PhotoCamera camera;
+    private View banner;
     private MapEventDispatcher.MapEventDispatchListener placementListener;
+    private final Runnable refreshPlates = this::refreshPlates;
+
+    /** One report, kept whole so that it can be sent again exactly as it was. */
+    private static final class Report {
+        final QuickCaptureProject project;
+        final QuickCaptureProject.Template template;
+        final GeoPoint point;
+        final JSONObject attributes;
+        final String layerUrl;
+        final List<File> photos;
+        /** Set once ArcGIS has the report, so a retry sends only the photos. */
+        boolean arrived;
+        long objectId = -1;
+
+        Report(QuickCaptureProject project, QuickCaptureProject.Template template, GeoPoint point,
+               JSONObject attributes, String layerUrl, List<File> photos) {
+            this.project = project;
+            this.template = template;
+            this.point = point;
+            this.attributes = attributes;
+            this.layerUrl = layerUrl;
+            this.photos = new ArrayList<>(photos);
+        }
+    }
 
     public FieldTakDropDownReceiver(MapView mapView, Context pluginContext) {
         super(mapView);
         this.pluginContext = pluginContext;
-        root = PluginLayoutInflater.inflate(pluginContext, R.layout.main_layout, null);
-        linkEdit = root.findViewById(R.id.qc_link);
-        tokenEdit = root.findViewById(R.id.qc_token);
-        title = root.findViewById(R.id.qc_title);
-        status = root.findViewById(R.id.qc_status);
-        qcCount = root.findViewById(R.id.qc_count);
-        projectArea = root.findViewById(R.id.qc_project_area);
-        setupContent = root.findViewById(R.id.qc_setup_content);
-        setupToggle = root.findViewById(R.id.qc_setup_toggle);
-        setupLabel = root.findViewById(R.id.qc_setup_label);
-        root.findViewById(R.id.qc_setup_header).setOnClickListener(v ->
-                setSetupExpanded(setupContent.getVisibility() != View.VISIBLE));
-        root.findViewById(R.id.qc_scan).setOnClickListener(v -> scan());
-        root.findViewById(R.id.qc_load).setOnClickListener(v -> load(linkEdit.getText().toString()));
-        root.findViewById(R.id.qc_clear).setOnClickListener(v -> clear());
-        root.findViewById(R.id.qc_sync).setOnClickListener(v -> syncAll());
+        panel = new CapturePanel(pluginContext, this);
         setRetain(true);
         client.setTokenApprover(this::approveTokenHost);
         restore();
@@ -146,7 +150,6 @@ public class FieldTakDropDownReceiver extends DropDownReceiver implements OnStat
             String layerUrl = markerLayerUrls.get(uid);
             if (objectId == null || layerUrl == null || !(item instanceof Marker)) return;
             GeoPoint pt = ((Marker) item).getPoint();
-            final String token = tokenEdit.getText().toString().trim();
             worker.execute(() -> {
                 try {
                     client.updateFeature(layerUrl, token, objectId, pt, new JSONObject());
@@ -160,268 +163,332 @@ public class FieldTakDropDownReceiver extends DropDownReceiver implements OnStat
     @Override
     public void onReceive(Context context, Intent intent) {
         if (SHOW.equals(intent.getAction())) {
-            showDropDown(root, HALF_WIDTH, FULL_HEIGHT, FULL_WIDTH, HALF_HEIGHT, false, this);
+            openPane();
         }
     }
 
-    private void scan() {
-        new QrScanDialog(getMapView().getContext(), pluginContext, value -> {
-            linkEdit.setText(value);
-            load(value);
-        }).show();
+    private void openPane() {
+        showDropDown(panel, HALF_WIDTH, FULL_HEIGHT, FULL_WIDTH, HALF_HEIGHT, false, this);
+        if (camera != null) camera.collect();
     }
 
-    private void load(String raw) {
+    // ── Opening a project ─────────────────────────────────────────────────────
+
+    /** The page that fits what is open right now. */
+    private void showCurrent() {
+        if (project == null) {
+            panel.showFirst(false);
+        } else if (!projectQuestionsAnswered) {
+            final QuickCaptureProject asked = project;
+            panel.showProjectQuestions(asked, new ReportForm.Listener() {
+                @Override public void onBack() {}
+                @Override public void onTakePhoto() {}
+                @Override public void onSend(Map<String, Object> answers) {
+                    if (project != asked) return;
+                    projectInputValues.clear();
+                    projectInputValues.putAll(answers);
+                    projectQuestionsAnswered = true;
+                    showCurrent();
+                }
+            });
+        } else {
+            panel.showHome(project);
+            panel.setSpotMode(spotOnMap);
+            refreshPlates();
+        }
+    }
+
+    @Override public void onScan() {
+        new QrScanDialog(getMapView().getContext(), pluginContext, value -> load(value, token)).show();
+    }
+
+    @Override public void onPasteLink() {
+        panel.showLink(project == null ? triedSource : "", project == null ? triedToken : token);
+    }
+
+    @Override public void onOpenLink(String link, String typedToken) {
+        load(link, typedToken);
+    }
+
+    @Override public void onTryAgain() {
+        load(triedSource, triedToken);
+    }
+
+    @Override public void onOpenAnother() {
+        panel.showFirst(project != null);
+    }
+
+    private void load(String raw, String withToken) {
         if (raw == null || raw.trim().isEmpty()) {
-            toast("Scan a QuickCapture QR code or enter a project link");
+            toast("Paste the project's link first");
+            return;
+        }
+        if (log.failedCount() > 0) {
+            confirm("Open another project?", unsentWarning(), "Open and delete them", () -> {
+                deleteReports(log.takeAllFailed());
+                load(raw, withToken);
+            });
             return;
         }
         final String source = raw.trim();
-        final String token = tokenEdit.getText().toString().trim();
-        preferences().edit().putString("source", source).putString("token", token).apply();
-        status.setText("Downloading project...");
+        final String tokenToUse = withToken == null ? "" : withToken.trim();
+        triedSource = source;
+        triedToken = tokenToUse;
+        // With a project open, its link stays saved until the new one has really opened.
+        if (project == null) saveSource(source, tokenToUse);
+        panel.showOpening();
         worker.execute(() -> {
             try {
-                QuickCaptureProject loaded = client.downloadProject(source, token);
-                getMapView().post(() -> showProject(loaded));
+                QuickCaptureProject loaded = client.downloadProject(source, tokenToUse);
+                getMapView().post(() -> showProject(loaded, tokenToUse));
             } catch (Exception e) {
-                getMapView().post(() -> {
-                    status.setText("Could not load project");
-                    toast(e.getMessage());
-                });
+                getMapView().post(() -> openFailed(source, tokenToUse, e));
             }
         });
     }
 
-    private void showProject(QuickCaptureProject loaded) {
+    private void openFailed(String source, String usedToken, Exception e) {
+        if (!source.equals(triedSource) || panel.page() != CapturePanel.Page.OPENING) return;
+        String message = String.valueOf(e.getMessage());
+        // ArcGIS's answers for a missing, expired or too weak token.
+        if (message.startsWith("ArcGIS error 403") || message.startsWith("ArcGIS error 498")
+                || message.startsWith("ArcGIS error 499")) {
+            panel.showLink(source, usedToken);
+            toast(usedToken.isEmpty() ? "This project is private. Enter its access token."
+                    : "ArcGIS refused the access token. It may have expired.");
+        } else {
+            panel.showOpenFailed(e instanceof IOException
+                    ? "Check the connection, then try again." : message);
+        }
+    }
+
+    private void saveSource(String source, String tokenToSave) {
+        preferences().edit().putString("source", source).putString("token", tokenToSave).apply();
+    }
+
+    private void showProject(QuickCaptureProject loaded, String usedToken) {
+        // The user removed the project or asked for another one while this one was loading.
+        if (!usedToken.equals(triedToken) || !String.valueOf(loaded.source).equals(triedSource)) return;
         project = loaded;
-        title.setText(loaded.title);
-        status.setText(loaded.templates.size() + " capture button(s)");
-        linkEdit.setText(loaded.source);
-        preferences().edit()
-                .putString("source", loaded.source)
-                .putString("token", tokenEdit.getText().toString().trim())
-                .apply();
+        token = usedToken;
+        saveSource(loaded.source, usedToken);
         projectIconsetUid = extractIconsetUid(loaded.source, loaded.itemId);
+        iconsetZip = null;
         iconsetPngBytes.clear();
         templateFilenames.clear();
         templateIconUris.clear();
-        askForProjectInputs();
+        log.clear();
+        panel.clearHome();
+        projectInputValues.clear();
+        projectQuestionsAnswered = loaded.projectInputs().isEmpty();
+        showCurrent();
+        loadAllIcons();
     }
 
-    private void askForProjectInputs() {
-        List<QuickCaptureProject.UserInput> inputs = project.projectInputs();
-        if (inputs.isEmpty()) {
-            finishProjectOpen();
-            return;
+    // ── Pages and the back arrow ──────────────────────────────────────────────
+
+    @Override public void onGear() {
+        if (project != null) panel.showProject(project.title);
+    }
+
+    @Override public void onBack() {
+        switch (panel.page()) {
+            case LINK:
+                panel.showFirst(project != null);
+                break;
+            case FIRST:
+                onGear();
+                break;
+            default:
+                leaveForm();
+                showCurrent();
         }
-        showInputDialog("Project Setup", inputs, values -> {
-            projectInputValues.clear();
-            projectInputValues.putAll(values);
-            finishProjectOpen();
-        });
     }
 
-    private void finishProjectOpen() {
-        setSetupExpanded(false);
-        renderButtons();
+    /** ATAK's back button goes back a page, and closes the pane on a page without an arrow. */
+    @Override protected boolean onBackButtonPressed() {
+        CapturePanel.Page page = panel.page();
+        if (page == CapturePanel.Page.LINK || page == CapturePanel.Page.PROJECT || form != null
+                || (page == CapturePanel.Page.FIRST && project != null)) {
+            onBack();
+            return true;
+        }
+        return super.onBackButtonPressed();
     }
 
-    private void renderButtons() {
-        projectArea.removeAllViews();
-        checkmarks.clear();
+    private void leaveForm() {
+        if (camera != null) camera.discardAll();
+        camera = null;
+        form = null;
+    }
+
+    @Override public void onWindowBack() {
+        if (camera != null) camera.collect();
+    }
+
+    private void refreshPlates() {
+        getMapView().removeCallbacks(refreshPlates);
         if (project == null) return;
-        final Map<String, Button> buttonMap = new LinkedHashMap<>();
-        Map<String, List<QuickCaptureProject.Template>> groups = new LinkedHashMap<>();
+        long now = System.currentTimeMillis();
         for (QuickCaptureProject.Template template : project.templates) {
-            String group = template.group == null || template.group.isEmpty() ? "CAPTURE" : template.group;
-            groups.computeIfAbsent(group, key -> new ArrayList<>()).add(template);
+            panel.setPlate(template.id, log.state(template.id), log.text(template.id, now));
         }
-        for (Map.Entry<String, List<QuickCaptureProject.Template>> entry : groups.entrySet()) {
-            LinearLayout section = new LinearLayout(pluginContext);
-            section.setOrientation(LinearLayout.VERTICAL);
-            section.setBackgroundResource(R.drawable.qc_group_bg);
-            LinearLayout.LayoutParams sectionLp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            sectionLp.setMargins(0, dp(5), 0, dp(8));
-            section.setLayoutParams(sectionLp);
-
-            LinearLayout header = new LinearLayout(pluginContext);
-            header.setOrientation(LinearLayout.HORIZONTAL);
-            header.setGravity(Gravity.CENTER_VERTICAL);
-            header.setPadding(dp(6), 0, dp(4), dp(3));
-            TextView heading = text(entry.getKey(), 14, Color.WHITE);
-            heading.setTypeface(null, Typeface.BOLD);
-            heading.setPadding(0, 0, 0, 0);
-            header.addView(heading, new LinearLayout.LayoutParams(
-                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            TextView toggle = text("▲", 17, Color.WHITE);
-            toggle.setGravity(Gravity.CENTER);
-            toggle.setPadding(dp(12), 0, dp(8), 0);
-            header.addView(toggle);
-            section.addView(header);
-
-            GridLayout grid = new GridLayout(pluginContext);
-            grid.setColumnCount(project.columnsFor(entry.getKey()));
-            section.addView(grid, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-            header.setOnClickListener(v -> {
-                boolean expanded = grid.getVisibility() == View.VISIBLE;
-                grid.setVisibility(expanded ? View.GONE : View.VISIBLE);
-                toggle.setText(expanded ? "▼" : "▲");
-            });
-            for (QuickCaptureProject.Template template : entry.getValue()) {
-                Button button = new Button(pluginContext);
-                button.setText(project.isReferenceLink(template)
-                        ? "LINK\n" + template.label : template.label);
-                int background = parseColor(template.color, "#078FC5");
-                button.setTextColor(contrastColor(background));
-                button.setTextSize(14);
-                button.setTypeface(null, Typeface.BOLD);
-                button.setGravity(Gravity.CENTER);
-                button.setAllCaps(false);
-                GradientDrawable card = new GradientDrawable();
-                card.setColor(background);
-                card.setStroke(dp(2), Color.WHITE);
-                card.setCornerRadius(dp(9));
-                GradientDrawable rippleMask = new GradientDrawable();
-                rippleMask.setColor(Color.WHITE);
-                rippleMask.setCornerRadius(dp(9));
-                button.setBackground(new RippleDrawable(
-                        ColorStateList.valueOf(Color.argb(70, 255, 255, 255)), card, rippleMask));
-                button.setElevation(dp(3));
-                button.setLayoutParams(new FrameLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-                button.setOnClickListener(v -> {
-                    if (project.isReferenceLink(template)) {
-                        showReferenceLink(template);
-                    } else {
-                        capture(template);
-                    }
-                });
-                button.setOnLongClickListener(v -> {
-                    if (!project.isReferenceLink(template)) startMapPlacement(template);
-                    return true;
-                });
-                // Checkmark overlay — shown briefly on successful capture
-                TextView check = new TextView(pluginContext);
-                check.setText("✓");
-                check.setTextSize(42);
-                check.setTextColor(Color.WHITE);
-                check.setTypeface(null, Typeface.BOLD);
-                check.setGravity(Gravity.CENTER);
-                GradientDrawable checkBg = new GradientDrawable();
-                checkBg.setColor(Color.argb(220, 34, 170, 34));
-                checkBg.setCornerRadius(dp(9));
-                check.setBackground(checkBg);
-                check.setLayoutParams(new FrameLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-                check.setVisibility(View.GONE);
-                FrameLayout wrapper = new FrameLayout(pluginContext);
-                GridLayout.LayoutParams lp = new GridLayout.LayoutParams();
-                lp.width = 0;
-                lp.height = dp(104);
-                lp.columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f);
-                lp.setMargins(dp(5), dp(5), dp(5), dp(5));
-                wrapper.setLayoutParams(lp);
-                wrapper.addView(button);
-                wrapper.addView(check);
-                checkmarks.put(template.id, check);
-                buttonMap.put(template.id, button);
-                grid.addView(wrapper);
-            }
-            projectArea.addView(section);
-        }
-        loadAllIcons(buttonMap);
+        int sent = log.sentCount();
+        panel.setNote(sent == 0 ? "" : sent + " sent");
+        // "Sent just now" becomes a time after a minute.
+        if (sent > 0) getMapView().postDelayed(refreshPlates, 20_000);
     }
 
-    private void capture(QuickCaptureProject.Template template) {
-        List<QuickCaptureProject.UserInput> inputs = project.inputsFor(template);
-        if (inputs.isEmpty()) {
-            submit(template, new LinkedHashMap<>(projectInputValues));
+    // ── Making a report ───────────────────────────────────────────────────────
+
+    @Override public void onSpotMode(boolean spot) {
+        spotOnMap = spot;
+        panel.setSpotMode(spot);
+    }
+
+    @Override public void onPlate(QuickCaptureProject.Template template) {
+        if (project.isReferenceLink(template)) {
+            showReferenceLink(template);
+        } else if (log.hasFailed(template.id)) {
+            retry(template);
+        } else if (spotOnMap) {
+            startPlacement(template);
+        } else {
+            reportHere(template);
+        }
+    }
+
+    /** Press and hold reports a spot on the map, whatever the switch says. */
+    @Override public void onPlateHeld(QuickCaptureProject.Template template) {
+        if (project.isReferenceLink(template)) return;
+        if (log.hasFailed(template.id)) showFailedChoices(template);
+        else startPlacement(template);
+    }
+
+    private void showFailedChoices(QuickCaptureProject.Template template) {
+        String[] choices = {"Try again", "Make a new report", "Delete what wasn't sent"};
+        new AlertDialog.Builder(getMapView().getContext())
+                .setTitle(template.label)
+                .setItems(choices, (dialog, which) -> {
+                    if (which == 0) {
+                        retry(template);
+                    } else if (which == 1) {
+                        if (spotOnMap) startPlacement(template); else reportHere(template);
+                    } else {
+                        deleteReports(log.takeFailed(template.id));
+                        refreshPlates();
+                    }
+                })
+                .setNegativeButton("Close", null)
+                .show();
+    }
+
+    private void reportHere(QuickCaptureProject.Template template) {
+        GeoPoint point = getMapView().getSelfMarker() == null
+                ? null : getMapView().getSelfMarker().getPoint();
+        if (point == null || !point.isValid()) {
+            toast("ATAK doesn't know your position yet. Wait for it, or report a spot on the map.");
             return;
         }
-        showInputDialog(template.label, inputs, values -> {
-            Map<String, Object> merged = new LinkedHashMap<>(projectInputValues);
-            merged.putAll(values);
-            submit(template, merged);
+        startReport(template, point);
+    }
+
+    /**
+     * Ask the button's questions and for its photo, if it has any, then send. The position is
+     * fixed first, so walking off to frame a photo doesn't move the report.
+     */
+    private void startReport(QuickCaptureProject.Template template, GeoPoint point) {
+        leaveForm();
+        final QuickCaptureProject active = project;
+        final List<QuickCaptureProject.UserInput> inputs = active.inputsFor(template);
+        final String layerUrl;
+        try {
+            layerUrl = active.urlFor(template);
+        } catch (Exception e) {
+            toast(e.getMessage());
+            return;
+        }
+        final PhotoRule asked = template.photoRule == null ? PhotoRule.NONE : template.photoRule;
+        final Boolean known = client.knownAttachmentSupport(layerUrl);
+        final PhotoRule rule = Boolean.FALSE.equals(known) ? PhotoRule.NONE : asked;
+        if (inputs.isEmpty() && rule.mode == PhotoRule.Mode.NONE) {
+            if (asked.stepFor(false) == PhotoRule.Step.REQUIRED_BUT_LAYER_HAS_NO_ATTACHMENTS) {
+                toast(template.label + " asks for a photo, but its layer can't store one. Sending without.");
+            }
+            send(active, template, layerUrl, Collections.emptyMap(), point, Collections.emptyList());
+            return;
+        }
+
+        final PhotoCamera photos = new PhotoCamera(getMapView().getContext(), rule, this::showPhotos);
+        final ReportForm page = panel.showReport(template, inputs, rule, new ReportForm.Listener() {
+            @Override public void onBack() {
+                FieldTakDropDownReceiver.this.onBack();
+            }
+            @Override public void onTakePhoto() {
+                photos.takePhoto();
+            }
+            @Override public void onSend(Map<String, Object> answers) {
+                camera = null;   // the report owns the photos now
+                form = null;
+                send(active, template, layerUrl, answers, point, photos.photos());
+            }
+        });
+        camera = photos;
+        form = page;
+        if (rule.mode == PhotoRule.Mode.NONE || known != null) return;
+        // Not known yet whether the layer can store a photo. No answer (no connection) leaves
+        // the page as the project wants it: the photo then waits for the retry with the report.
+        worker.execute(() -> {
+            final Boolean accepts = client.attachmentSupport(layerUrl, token);
+            if (!Boolean.FALSE.equals(accepts)) return;
+            getMapView().post(() -> {
+                if (form != page) return;
+                photos.discardAll();
+                if (inputs.isEmpty()) {
+                    startReport(template, point);   // now known: sends without a photo
+                } else {
+                    page.setPhotos(null, 0);
+                    page.setPhotoRule(PhotoRule.NONE, "This project's map can't store photos.");
+                }
+            });
         });
     }
 
-    private interface InputCallback {
-        void onValues(Map<String, Object> values);
+    private void showPhotos() {
+        if (form == null || camera == null) return;
+        form.setPhotos(camera.lastThumb(dp(76)), camera.photos().size());
     }
 
-    private void showInputDialog(String dialogTitle, List<QuickCaptureProject.UserInput> inputs,
-                                 InputCallback callback) {
-        LinearLayout form = new LinearLayout(pluginContext);
-        form.setOrientation(LinearLayout.VERTICAL);
-        form.setPadding(dp(16), dp(4), dp(16), dp(4));
-        Map<String, View> views = new LinkedHashMap<>();
-        for (QuickCaptureProject.UserInput input : inputs) {
-            form.addView(text(input.label + (input.required ? " *" : ""), 12, Color.LTGRAY));
-            View field;
-            if (!input.choices.isEmpty()) {
-                Spinner spinner = new Spinner(pluginContext);
-                List<String> names = new ArrayList<>();
-                for (QuickCaptureProject.Choice choice : input.choices) names.add(choice.name);
-                spinner.setAdapter(new ArrayAdapter<>(pluginContext,
-                        android.R.layout.simple_spinner_dropdown_item, names));
-                field = spinner;
-            } else {
-                EditText edit = new EditText(pluginContext);
-                edit.setTextColor(Color.WHITE);
-                edit.setSingleLine(false);
-                edit.setInputType(input.numeric
-                        ? InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL
-                        : InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
-                field = edit;
-            }
-            form.addView(field, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-            views.put(input.id, field);
-        }
-        ScrollView scroll = new ScrollView(pluginContext);
-        scroll.addView(form);
-        AlertDialog dialog = new AlertDialog.Builder(getMapView().getContext())
-                .setTitle(dialogTitle).setView(scroll).setNegativeButton("Cancel", null)
-                .setPositiveButton("Continue", null).create();
-        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
-                .setOnClickListener(v -> {
-                    Map<String, Object> values = readInputs(inputs, views);
-                    if (values == null) return;
-                    dialog.dismiss();
-                    callback.onValues(values);
-                }));
-        dialog.show();
-    }
-
-    /** Downloads all template icons, then prompts the user to import the iconset into ATAK. */
-    private void loadAllIcons(Map<String, Button> buttons) {
+    /**
+     * Downloads the buttons' icons: a large copy for the button, and a 32 px one for the map
+     * and for ATAK's icon library.
+     */
+    private void loadAllIcons() {
         final QuickCaptureProject proj = project;
         final String uid = projectIconsetUid;
         if (proj == null || uid == null) return;
-        final String token = tokenEdit.getText().toString().trim();
+        final int plateSize = dp(84);
         iconWorker.execute(() -> {
-            Map<String, android.graphics.Bitmap> bitmaps = new LinkedHashMap<>();
             for (QuickCaptureProject.Template t : proj.templates) {
                 if (t.image == null || t.image.isEmpty()) continue;
                 if (proj.isReferenceLink(t)) continue;
-                android.graphics.Bitmap bm = client.downloadTemplateIcon(proj, t, token, 32);
-                if (bm == null) continue;
-                // Normalize to exactly 32×32 — ATAK iconsets expect this size
-                if (bm.getWidth() != 32 || bm.getHeight() != 32) {
-                    android.graphics.Bitmap scaled =
-                            android.graphics.Bitmap.createScaledBitmap(bm, 32, 32, true);
-                    bm.recycle();
-                    bm = scaled;
-                }
+                Bitmap large = client.downloadTemplateIcon(proj, t, token, plateSize);
+                if (large == null) continue;
+                // ATAK iconsets expect exactly 32×32.
+                Bitmap bm = shrink(large, 32, 32);
+                double fit = Math.min(1.0, (double) plateSize
+                        / Math.max(large.getWidth(), large.getHeight()));
+                Bitmap plate = fit == 1.0 ? large : shrink(large,
+                        Math.max(1, (int) Math.round(large.getWidth() * fit)),
+                        Math.max(1, (int) Math.round(large.getHeight() * fit)));
+                getMapView().post(() -> {
+                    if (project == proj) panel.setIcon(t.id, plate);
+                });
                 String filename = t.image.replaceAll("(?i)\\.svg$", ".png").replace("/", "_");
                 ByteArrayOutputStream baos = new ByteArrayOutputStream();
-                if (!bm.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, baos)) continue;
+                if (!bm.compress(Bitmap.CompressFormat.PNG, 100, baos)) continue;
                 iconsetPngBytes.put(filename, baos.toByteArray());
                 templateFilenames.put(t.id, filename);
-                bitmaps.put(t.id, bm);
             }
             // Build the iconset ZIP in memory while still on the background thread
             final byte[] zipBytes = buildIconsetZipBytes(uid, proj.title);
@@ -445,20 +512,20 @@ public class FieldTakDropDownReceiver extends DropDownReceiver implements OnStat
                 }
             }
             getMapView().post(() -> {
+                if (project != proj) return;
                 templateIconUris.putAll(uris);
-                for (Map.Entry<String, android.graphics.Bitmap> e : bitmaps.entrySet()) {
-                    Button btn = buttons.get(e.getKey());
-                    if (btn == null) continue;
-                    BitmapDrawable drawable = new BitmapDrawable(pluginContext.getResources(), e.getValue());
-                    drawable.setBounds(0, 0, dp(42), dp(42));
-                    btn.setCompoundDrawables(null, drawable, null, null);
-                    btn.setCompoundDrawablePadding(dp(5));
-                }
-                if (zipBytes != null) {
-                    promptIconsetImport(proj.title, uid, zipBytes);
-                }
+                iconsetZip = zipBytes;
             });
         });
+    }
+
+    /** Scale down in halves, which keeps thin lines that one big step would lose. */
+    private static Bitmap shrink(Bitmap from, int width, int height) {
+        Bitmap now = from;
+        while (now.getWidth() >= width * 2 && now.getHeight() >= height * 2) {
+            now = Bitmap.createScaledBitmap(now, now.getWidth() / 2, now.getHeight() / 2, true);
+        }
+        return Bitmap.createScaledBitmap(now, width, height, true);
     }
 
     private byte[] buildIconsetZipBytes(String uid, String projectTitle) {
@@ -492,31 +559,35 @@ public class FieldTakDropDownReceiver extends DropDownReceiver implements OnStat
         }
     }
 
-    private void promptIconsetImport(String projectName, String uid, byte[] zipBytes) {
-        new AlertDialog.Builder(getMapView().getContext())
-                .setTitle("Import Iconset")
-                .setMessage("Import \"" + projectName + "\" icons into ATAK's icon library?")
-                .setPositiveButton("Import", (d, w) -> iconWorker.execute(() -> {
-                    try {
-                        File dir = new File(
-                                android.os.Environment.getExternalStorageDirectory(), "atak/iconsets");
-                        //noinspection ResultOfMethodCallIgnored
-                        dir.mkdirs();
-                        File zipFile = new File(dir, "QC-" + uid + ".zip");
-                        try (FileOutputStream fos = new FileOutputStream(zipFile)) {
-                            fos.write(zipBytes);
-                        }
-                        // ATAK's own import request, the same in 5.6 to 5.9. The class behind the
-                        // "Add Iconset" button (ImportUserIconSetSort) is gone since 5.8.
-                        AtakBroadcast.getInstance().sendBroadcast(
-                                new android.content.Intent(IconsMapAdapter.ADD_ICONSET)
-                                        .putExtra("filepath", zipFile.getAbsolutePath()));
-                        AtakBroadcast.getInstance().sendBroadcast(
-                                new android.content.Intent("com.atakmap.app.REFRESH_ICONSET"));
-                    } catch (Exception ignored) {}
-                }))
-                .setNegativeButton("Skip", null)
-                .show();
+    @Override public void onAddIcons() {
+        final byte[] zipBytes = iconsetZip;
+        final String uid = projectIconsetUid;
+        if (zipBytes == null || uid == null) {
+            toast("No icons yet. They may still be downloading, or this project has none.");
+            return;
+        }
+        iconWorker.execute(() -> {
+            try {
+                File dir = new File(
+                        android.os.Environment.getExternalStorageDirectory(), "atak/iconsets");
+                //noinspection ResultOfMethodCallIgnored
+                dir.mkdirs();
+                File zipFile = new File(dir, "QC-" + uid + ".zip");
+                try (FileOutputStream fos = new FileOutputStream(zipFile)) {
+                    fos.write(zipBytes);
+                }
+                // ATAK's own import request, the same in 5.6 to 5.9. The class behind the
+                // "Add Iconset" button (ImportUserIconSetSort) is gone since 5.8.
+                AtakBroadcast.getInstance().sendBroadcast(
+                        new Intent(IconsMapAdapter.ADD_ICONSET)
+                                .putExtra("filepath", zipFile.getAbsolutePath()));
+                AtakBroadcast.getInstance().sendBroadcast(
+                        new Intent("com.atakmap.app.REFRESH_ICONSET"));
+                getMapView().post(() -> toast("Adding the icons to ATAK's icon library"));
+            } catch (Exception e) {
+                getMapView().post(() -> toast("Could not save the icons: " + e.getMessage()));
+            }
+        });
     }
 
     private void applyTemplateIcon(Marker m, QuickCaptureProject.Template template) {
@@ -548,169 +619,148 @@ public class FieldTakDropDownReceiver extends DropDownReceiver implements OnStat
         return s.replace("&", "&amp;").replace("\"", "&quot;").replace("<", "&lt;").replace(">", "&gt;");
     }
 
-    private Map<String, Object> readInputs(List<QuickCaptureProject.UserInput> inputs,
-                                            Map<String, View> views) {
-        Map<String, Object> values = new LinkedHashMap<>();
-        for (QuickCaptureProject.UserInput input : inputs) {
-            View view = views.get(input.id);
-            Object value;
-            if (view instanceof Spinner) {
-                int index = ((Spinner) view).getSelectedItemPosition();
-                value = index >= 0 && index < input.choices.size() ? input.choices.get(index).code : "";
-            } else {
-                value = ((EditText) view).getText().toString().trim();
-            }
-            if (input.required && String.valueOf(value).isEmpty()) {
-                toast(input.label + " is required");
-                return null;
-            }
-            values.put(input.id, value);
-        }
-        return values;
+    private void send(QuickCaptureProject active, QuickCaptureProject.Template template,
+                      String layerUrl, Map<String, Object> answers, GeoPoint point,
+                      List<File> photos) {
+        Map<String, Object> inputs = new LinkedHashMap<>(projectInputValues);
+        inputs.putAll(answers);
+        // Filled in now, so a retry keeps the time of the report and not of the retry.
+        JSONObject attributes = active.resolveAttributes(template, inputs,
+                getMapView().getDeviceCallsign(), point);
+        deliver(new Report(active, template, point, attributes, layerUrl, photos));
+        showCurrent();
     }
 
-    private void submit(QuickCaptureProject.Template template, Map<String, Object> inputs) {
-        GeoPoint point = getMapView().getSelfMarker() == null ? null : getMapView().getSelfMarker().getPoint();
-        if (point == null || !point.isValid()) {
-            toast("ATAK GPS position is unavailable");
-            return;
-        }
-        submit(template, inputs, point);
+    private void retry(QuickCaptureProject.Template template) {
+        for (Report report : log.takeFailed(template.id)) deliver(report);
+        refreshPlates();
     }
 
-    /**
-     * Run the button's photo step (if its config asks for one), then submit. The position
-     * is fixed before the photo is taken, so walking off to frame a shot doesn't move it.
-     */
-    private void submit(QuickCaptureProject.Template template, Map<String, Object> inputs, GeoPoint point) {
-        final PhotoRule rule = template.photoRule == null ? PhotoRule.NONE : template.photoRule;
-        if (rule.mode == PhotoRule.Mode.NONE) {
-            send(template, inputs, point, Collections.emptyList());
-            return;
-        }
-        final QuickCaptureProject activeProject = project;
-        final String token = tokenEdit.getText().toString().trim();
-        status.setText("Checking " + template.label + " for photo support...");
+    private void deliver(Report report) {
+        log.sending(report.template.id);
+        final String tokenToUse = token;
         worker.execute(() -> {
-            final boolean accepts;
+            final boolean arrivedBefore = report.arrived;
             try {
-                accepts = client.layerAcceptsAttachments(activeProject.urlFor(template), token);
+                if (!report.arrived) {
+                    report.objectId = client.addFeature(report.layerUrl, tokenToUse,
+                            report.point, report.attributes);
+                    report.arrived = true;
+                }
             } catch (Exception e) {
-                getMapView().post(() -> {
-                    status.setText("Submission failed");
-                    toast(e.getMessage());
-                });
+                getMapView().post(() -> reportFailed(report, e));
                 return;
             }
-            getMapView().post(() -> {
-                switch (rule.stepFor(accepts)) {
-                    case OPTIONAL:
-                    case REQUIRED:
-                        status.setText("Photo for " + template.label + "...");
-                        new DevicePhotoDialog(getMapView().getContext(), pluginContext,
-                                template.label, rule,
-                                photos -> send(template, inputs, point, photos)).show();
-                        break;
-                    case REQUIRED_BUT_LAYER_HAS_NO_ATTACHMENTS:
-                        toast(template.label + " asks for a photo, but its layer doesn't accept"
-                                + " attachments. Submitting without one.");
-                        send(template, inputs, point, Collections.emptyList());
-                        break;
-                    default:
-                        send(template, inputs, point, Collections.emptyList());
-                }
-            });
+            uploadPhotos(report, tokenToUse);
+            getMapView().post(() -> reportArrived(report, arrivedBefore));
+            // Pull the full layer — confirms the report and shows all team reports
+            try {
+                final List<ArcGisQuickCaptureClient.FeatureRecord> records =
+                        client.queryFeatures(report.layerUrl, tokenToUse);
+                getMapView().post(() -> {
+                    if (project == report.project) updateLayerMarkers(report.template, records);
+                });
+            } catch (Exception ignored) {}
         });
     }
 
-    private void send(QuickCaptureProject.Template template, Map<String, Object> inputs,
-                      GeoPoint point, List<File> photos) {
-        status.setText("Submitting " + template.label + "...");
-        final QuickCaptureProject activeProject = project;
-        final String callsign = getMapView().getDeviceCallsign();
-        final String token = tokenEdit.getText().toString().trim();
-        worker.execute(() -> {
-            try {
-                JSONObject attributes = activeProject.resolveAttributes(template, inputs, callsign, point);
-                String layerUrl = activeProject.urlFor(template);
-                final long objectId = client.addFeature(layerUrl, token, point, attributes);
-                final String photoNote = uploadPhotos(layerUrl, token, objectId, photos);
-                getMapView().post(() -> {
-                    String time = new SimpleDateFormat("HH:mm:ss", Locale.US).format(new Date());
-                    status.setText("Captured " + template.label + " at " + time);
-                    captureCount++;
-                    qcCount.setText(captureCount + (captureCount == 1 ? " pt" : " pts"));
-                    qcCount.setVisibility(View.VISIBLE);
-                    toast(template.label + " captured at " + time + photoNote);
-                    dropMarker(template, point, objectId, layerUrl);
-                    showCheckmark(template);
-                });
-                // Pull the full layer — confirms capture and shows all team captures
-                try {
-                    final List<ArcGisQuickCaptureClient.FeatureRecord> records =
-                            client.queryFeatures(layerUrl, token);
-                    getMapView().post(() -> updateLayerMarkers(template, records));
-                } catch (Exception ignored) {}
-            } catch (Exception e) {
-                getMapView().post(() -> {
-                    status.setText("Submission failed");
-                    toast(e.getMessage());
-                });
-            }
-        });
+    private void reportArrived(Report report, boolean arrivedBefore) {
+        String label = report.template.label;
+        boolean photosLeft = !report.photos.isEmpty();
+        if (photosLeft) {
+            toast(label + " was sent, but not its photo. Tap the button to try the photo again.");
+        }
+        // The project was changed or removed in the meantime: nothing to show it on.
+        if (project != report.project) return;
+        String id = report.template.id;
+        long now = System.currentTimeMillis();
+        if (arrivedBefore) {
+            if (photosLeft) log.photosFailed(id, report); else log.photosSent(id);
+        } else {
+            if (photosLeft) log.sentWithoutPhotos(id, report, now); else log.sent(id, now);
+            dropMarker(report.template, report.point, report.objectId, report.layerUrl);
+        }
+        refreshPlates();
+    }
+
+    private void reportFailed(Report report, Exception e) {
+        String label = report.template.label;
+        if (project != report.project) {
+            toast(label + " wasn't sent, and its project is no longer open.");
+            return;
+        }
+        log.failed(report.template.id, report);
+        refreshPlates();
+        if (mayHaveArrived(e)) {
+            toast(label + ": the server didn't answer. It may have arrived, so check the map before you retry.");
+        } else if (e instanceof IOException) {
+            toast(label + " wasn't sent: no connection. Tap the button to try again.");
+        } else {
+            toast(label + " wasn't sent. " + e.getMessage());
+        }
+    }
+
+    /** The connection broke after it was made, so ArcGIS may have saved the report. */
+    private static boolean mayHaveArrived(Exception e) {
+        if (!(e instanceof IOException) || e instanceof UnknownHostException
+                || e instanceof ConnectException || e instanceof NoRouteToHostException) return false;
+        return !(e instanceof SocketTimeoutException)
+                || !String.valueOf(e.getMessage()).contains("connect");
     }
 
     /**
-     * Attach each photo to the new feature. Runs on the worker thread. Uploaded photos
-     * are deleted; any that fail stay in ATAK's tools/quickcapture/photos folder.
-     *
-     * @return text to append to the capture toast ("" when there were no photos)
+     * Attach each photo to the report. Runs on the worker thread. Uploaded photos are deleted
+     * and leave the report's list; any that fail stay, for the retry.
      */
-    private String uploadPhotos(String layerUrl, String token, long objectId, List<File> photos) {
-        if (photos == null || photos.isEmpty()) return "";
-        if (objectId < 0) return " (photo not attached: no feature id returned)";
-        int ok = 0;
-        for (File photo : photos) {
+    private void uploadPhotos(Report report, String tokenToUse) {
+        if (report.objectId < 0) return;   // no id came back, so there is nothing to attach to
+        for (File photo : new ArrayList<>(report.photos)) {
             try {
-                client.addAttachment(layerUrl, token, objectId, photo);
-                DevicePhotoDialog.deletePhoto(photo);
-                ok++;
+                client.addAttachment(report.layerUrl, tokenToUse, report.objectId, photo);
+                PhotoCamera.deletePhoto(photo);
+                report.photos.remove(photo);
             } catch (Exception e) {
                 com.atakmap.coremap.log.Log.w("QuickCapture.Photo",
                         "attachment upload failed: " + e.getMessage());
             }
         }
-        if (ok == photos.size()) return ok == 1 ? " with photo" : " with " + ok + " photos";
-        return " (" + ok + " of " + photos.size() + " photos attached; the rest are kept in"
-                + " ATAK's tools/quickcapture/photos)";
     }
 
-    private void startMapPlacement(QuickCaptureProject.Template template) {
-        cancelPlacement();
-        List<QuickCaptureProject.UserInput> inputs = project.inputsFor(template);
-        if (inputs.isEmpty()) {
-            beginPlacement(template, new LinkedHashMap<>(projectInputValues));
-        } else {
-            showInputDialog(template.label, inputs, values -> {
-                Map<String, Object> merged = new LinkedHashMap<>(projectInputValues);
-                merged.putAll(values);
-                beginPlacement(template, merged);
-            });
+    private void deleteReports(List<Report> reports) {
+        for (Report report : reports) {
+            for (File photo : report.photos) PhotoCamera.deletePhoto(photo);
         }
     }
 
-    private void beginPlacement(QuickCaptureProject.Template template, Map<String, Object> inputs) {
-        pendingTemplate = template;
-        pendingInputs   = inputs;
-        status.setText("Tap the map to place " + template.label + "...");
-        toast("Tap map to capture " + template.label);
+    private String unsentWarning() {
+        int count = log.failedCount();
+        return count == 1 ? "One report wasn't sent yet, or is missing its photo."
+                : count + " reports weren't sent yet, or are missing their photos.";
+    }
+
+    private void confirm(String question, String details, String yes, Runnable action) {
+        new AlertDialog.Builder(getMapView().getContext())
+                .setTitle(question)
+                .setMessage(details)
+                .setPositiveButton(yes, (dialog, which) -> action.run())
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    // ── A spot on the map ─────────────────────────────────────────────────────
+
+    private void startPlacement(QuickCaptureProject.Template template) {
+        cancelPlacement();
         closeDropDown();
+        showBanner(template);
         placementListener = event -> {
             android.graphics.PointF sp = event.getPointF();
             GeoPointMetaData gpm = getMapView().inverseWithElevation(sp.x, sp.y);
             GeoPoint point = gpm != null ? gpm.get() : null;
+            if (point == null || !point.isValid()) return;   // off the map: let them tap again
             cancelPlacement();
-            if (point != null && point.isValid()) submit(template, inputs, point);
+            openPane();
+            if (project != null) startReport(template, point);
         };
         getMapView().getMapEventDispatcher().pushListeners();
         getMapView().getMapEventDispatcher().clearListeners(MapEvent.MAP_CLICK);
@@ -723,8 +773,27 @@ public class FieldTakDropDownReceiver extends DropDownReceiver implements OnStat
             getMapView().getMapEventDispatcher().popListeners();
             placementListener = null;
         }
-        pendingTemplate = null;
-        pendingInputs   = null;
+        if (banner != null && banner.getParent() instanceof ViewGroup) {
+            ((ViewGroup) banner.getParent()).removeView(banner);
+        }
+        banner = null;
+    }
+
+    private void showBanner(QuickCaptureProject.Template template) {
+        Context atak = getMapView().getContext();
+        if (!(atak instanceof Activity)) {
+            toast("Tap the map to report " + template.label);
+            return;
+        }
+        banner = panel.mapBanner(template, v -> {
+            cancelPlacement();
+            openPane();
+        });
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        lp.setMargins(dp(12), dp(68), dp(12), 0);   // below ATAK's toolbar
+        ((Activity) atak).addContentView(banner, lp);
     }
 
     private void dropMarker(QuickCaptureProject.Template template, GeoPoint point,
@@ -814,15 +883,6 @@ public class FieldTakDropDownReceiver extends DropDownReceiver implements OnStat
         } catch (Exception ignored) {}
     }
 
-    private void showCheckmark(QuickCaptureProject.Template template) {
-        View check = checkmarks.get(template.id);
-        if (check == null) return;
-        check.setAlpha(1f);
-        check.setVisibility(View.VISIBLE);
-        check.animate().alpha(0f).setStartDelay(700).setDuration(400)
-                .withEndAction(() -> check.setVisibility(View.GONE)).start();
-    }
-
     private void updateLayerMarkers(QuickCaptureProject.Template template,
                                      List<ArcGisQuickCaptureClient.FeatureRecord> records) {
         // Sync confirmed — replace the temporary immediate-feedback marker
@@ -843,7 +903,7 @@ public class FieldTakDropDownReceiver extends DropDownReceiver implements OnStat
             if (m != null) getMapView().getRootGroup().removeItem(m);
         }
         // Place fresh markers from the server
-        int color = parseColor(template.color, "#078FC5");
+        int color = PlateColor.parse(template.color);
         for (int i = 0; i < records.size(); i++) {
             ArcGisQuickCaptureClient.FeatureRecord rec = records.get(i);
             String uid = prefix + (rec.objectId >= 0 ? rec.objectId : i);
@@ -864,61 +924,76 @@ public class FieldTakDropDownReceiver extends DropDownReceiver implements OnStat
         }
     }
 
-    private void syncAll() {
-        if (project == null) { toast("No project loaded"); return; }
-        final QuickCaptureProject activeProject = project;
-        final String token = tokenEdit.getText().toString().trim();
-        status.setText("Syncing from server...");
+    @Override public void onGetReports() {
+        final QuickCaptureProject active = project;
+        if (active == null) return;
+        showCurrent();
+        if (panel.page() == CapturePanel.Page.HOME) panel.setNote("Getting reports");
         worker.execute(() -> {
-            int count = 0;
-            for (QuickCaptureProject.Template template : activeProject.templates) {
+            int asked = 0;
+            int answered = 0;
+            for (QuickCaptureProject.Template template : active.templates) {
+                if (active.isReferenceLink(template)) continue;
+                asked++;
                 try {
-                    if (activeProject.isReferenceLink(template)) continue;
                     final List<ArcGisQuickCaptureClient.FeatureRecord> records =
-                            client.queryFeatures(activeProject.urlFor(template), token);
-                    getMapView().post(() -> updateLayerMarkers(template, records));
-                    count++;
+                            client.queryFeatures(active.urlFor(template), token);
+                    getMapView().post(() -> {
+                        if (project == active) updateLayerMarkers(template, records);
+                    });
+                    answered++;
                 } catch (Exception ignored) {}
             }
-            final int synced = count;
-            getMapView().post(() -> status.setText(synced > 0
-                    ? "Synced " + synced + " layer(s) from server"
-                    : "No layers available to sync"));
+            final String result = answered == 0 ? "Couldn't get the reports. Check the connection."
+                    : answered < asked ? "Some reports are on your map. Others couldn't be read."
+                    : "Everyone's reports are on your map";
+            getMapView().post(() -> {
+                if (project != active) return;
+                refreshPlates();
+                toast(result);
+            });
         });
     }
 
     private void restore() {
         String source = preferences().getString("source", "");
-        String token = preferences().getString("token", "");
-        linkEdit.setText(source);
-        tokenEdit.setText(token);
-        if (!source.isEmpty()) load(source);
+        token = preferences().getString("token", "");
+        if (source.isEmpty()) showCurrent();
+        else load(source, token);
     }
 
-    private void clear() {
+    @Override public void onRemoveProject() {
+        if (project == null) return;
+        confirm("Remove " + project.title + "?",
+                (log.failedCount() > 0 ? unsentWarning() + " Removing the project deletes that.\n\n" : "")
+                        + "You need its code or link to open it again.",
+                "Remove", this::removeProject);
+    }
+
+    private void removeProject() {
+        leaveForm();
+        deleteReports(log.takeAllFailed());
+        log.clear();
         project = null;
+        token = "";
+        triedSource = "";
+        triedToken = "";
         projectInputValues.clear();
-        title.setText("QuickCapture");
-        status.setText("Scan a project QR code to begin");
-        linkEdit.setText("");
-        tokenEdit.setText("");
-        projectArea.removeAllViews();
-        setSetupExpanded(true);
+        panel.clearHome();
         preferences().edit().clear().apply();
         tokenDeclinedHosts.clear();
-        captureCount = 0;
-        qcCount.setVisibility(View.GONE);
         for (Marker m : layerMarkers.values()) getMapView().getRootGroup().removeItem(m);
         layerMarkers.clear();
         for (String uid : tempMarkerUids.values()) dispatchCotDelete(uid);
         tempMarkerUids.clear();
         markerObjectIds.clear();
         markerLayerUrls.clear();
-        checkmarks.clear();
         templateIconUris.clear();
         projectIconsetUid = null;
+        iconsetZip = null;
         iconsetPngBytes.clear();
         templateFilenames.clear();
+        showCurrent();
     }
 
     /**
@@ -974,13 +1049,6 @@ public class FieldTakDropDownReceiver extends DropDownReceiver implements OnStat
         return getMapView().getContext().getSharedPreferences("quickcapture", Context.MODE_PRIVATE);
     }
 
-    private void setSetupExpanded(boolean expanded) {
-        setupContent.setVisibility(expanded ? View.VISIBLE : View.GONE);
-        setupToggle.setText(expanded ? "▲" : "▼");
-        setupLabel.setTextColor(expanded ? Color.WHITE : Color.parseColor("#AEB3B8"));
-        setupToggle.setTextColor(expanded ? Color.WHITE : Color.parseColor("#AEB3B8"));
-    }
-
     private void openExternalLink(String rawUrl) {
         String fallback = rawUrl;
         Uri uri = Uri.parse(rawUrl);
@@ -1000,10 +1068,10 @@ public class FieldTakDropDownReceiver extends DropDownReceiver implements OnStat
     private void showReferenceLink(QuickCaptureProject.Template template) {
         new AlertDialog.Builder(getMapView().getContext())
                 .setTitle(template.label)
-                .setMessage("This is a reference link. The QuickCapture project does not define "
-                        + "a Feature Layer record for this card.")
+                .setMessage("This button opens a web page or another app. It sends no report.\n\n"
+                        + template.url)
                 .setNegativeButton("Close", null)
-                .setPositiveButton("Open Link", (dialog, which) -> openExternalLink(template.url))
+                .setPositiveButton("Open link", (dialog, which) -> openExternalLink(template.url))
                 .show();
     }
 
@@ -1018,25 +1086,6 @@ public class FieldTakDropDownReceiver extends DropDownReceiver implements OnStat
         }
     }
 
-    private int contrastColor(int background) {
-        double luminance = 0.299 * Color.red(background)
-                + 0.587 * Color.green(background) + 0.114 * Color.blue(background);
-        return luminance > 175 ? Color.parseColor("#222222") : Color.WHITE;
-    }
-
-    private TextView text(String value, float size, int color) {
-        TextView view = new TextView(pluginContext);
-        view.setText(value);
-        view.setTextSize(size);
-        view.setTextColor(color);
-        view.setPadding(dp(6), dp(8), dp(6), dp(4));
-        return view;
-    }
-
-    private int parseColor(String color, String fallback) {
-        try { return Color.parseColor(color); } catch (Exception ignored) { return Color.parseColor(fallback); }
-    }
-
     private int dp(int value) {
         return Math.round(value * pluginContext.getResources().getDisplayMetrics().density);
     }
@@ -1048,6 +1097,7 @@ public class FieldTakDropDownReceiver extends DropDownReceiver implements OnStat
 
     @Override public void disposeImpl() {
         cancelPlacement();
+        getMapView().removeCallbacks(refreshPlates);
         if (dragSyncListener != null) {
             getMapView().getMapEventDispatcher().removeMapEventListener(
                     MapEvent.ITEM_DRAG_DROPPED, dragSyncListener);

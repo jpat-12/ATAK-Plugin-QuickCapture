@@ -1,5 +1,38 @@
 # Changelog
 
+## 1.6.2
+
+For ATAK-CIV 5.6, 5.7, 5.8 and 5.9, one APK for each.
+
+**New**
+
+- **New look.** Report buttons look like road signs in the project's own colors, with bigger words and icons.
+  Setup moved behind a gear, so the buttons come first.
+- Questions and the photo open in the panel instead of in pop-ups. Pick lists are buttons. Nothing is picked for you,
+  so a report no longer goes out with the first choice by accident.
+- **A spot on the map** is a switch you can see. Press and hold still works. You pick the spot first, then answer.
+- Each button shows when its last report was sent. If it failed, one tap sends the same report again, with its own
+  time and place. This works while ATAK stays open; it is not an offline queue.
+- If only the photo failed, the retry sends just the photo.
+
+**Changed**
+
+- The project's icons are added to ATAK's icon library from the gear page. ATAK no longer asks each time a project opens.
+- With no connection, a button that wants a photo still asks for it. Before, the plugin took "no answer" to mean
+  that the layer can't store photos.
+
+**Security**
+
+- Photos and the check for photo support now follow the same rule as everything else: the ArcGIS token goes to a
+  server outside ArcGIS Online only after you approve that server. In 1.6.0 and 1.6.1 those two steps sent it without
+  asking.
+
+**Not tested yet**
+
+- Not run on a phone: the camera and coming back from it, the message over the map, ATAK's back button, and the
+  keyboard over the questions. The screens were drawn on a computer with the plugin's real code.
+- The list under 1.6.0 still applies.
+
 ## 1.6.1
 
 For ATAK-CIV 5.6, 5.7, 5.8 and 5.9, one APK for each. The features are the same as in 1.6.0.
